@@ -202,10 +202,15 @@ namespace ICE.Scheduler.Tasks
                     && entryConfig.Enabled);
 
             var agendaScoreDoneJobs = AgendaScoreDoneJobs();
+            // 练级候选：(任务, 等级, 是否来自用户勾选)，循环结束后再决定用哪一档
+            List<(uint Id, uint Level, bool Preferred)> levelingCandidates = new();
 
             foreach (var mission in CosmicHelper.SheetMissionDict)
             {
                 if (mission.Value.TerritoryId != Player.Territory.RowId)
+                    continue;
+
+                if (IsMissionBlocked(mission.Key))
                     continue;
 
                 // Off-class provisionals/criticals for a job that already hit its agenda score goal would just overflow its score
@@ -218,10 +223,11 @@ namespace ICE.Scheduler.Tasks
 
                 if (C.MissionConfig.TryGetValue(missionId, out var config))
                 {
-                    if (modeSelected == ModeSelect.LevelMode
-                        && (hasEnabledLevelingMissions ? config.Enabled : CosmicHelper.QuickLevelList.Contains(mission.Key)))
+                    if (modeSelected == ModeSelect.LevelMode)
                     {
-                        var missionLevel = mission.Value.Level;
+                        bool preferred = hasEnabledLevelingMissions ? config.Enabled : CosmicHelper.QuickLevelList.Contains(mission.Key);
+                        if (!preferred && !CosmicHelper.QuickLevelList.Contains(mission.Key))
+                            continue;
 
                         if (!mission.Value.Jobs.Contains(levelingJob))
                             continue;
@@ -231,12 +237,11 @@ namespace ICE.Scheduler.Tasks
                         // 90+ = 90
                         // 50-89 = 50
                         // 10-49 = 10
-                        if (missionLevel != levelingTier)
+                        // 高档任务可能领不了（如平均品级不够），先收集不高于当前档的任务，循环后再从高往低挑一档
+                        if (mission.Value.Level > levelingTier)
                             continue;
-                        else
-                        {
-                            MissionLibrary[LibraryInfo(mission)].Add(missionId);
-                        }
+
+                        levelingCandidates.Add((missionId, mission.Value.Level, preferred));
                     }
                     else if (modeSelected == ModeSelect.RelicMode)
                     {
@@ -336,6 +341,27 @@ namespace ICE.Scheduler.Tasks
                 {
                     IceLogging.Error("We're missing a mission from the config, please report back so I can fix this.\n" +
                         $"MissionID: {mission.Key} | Job (First) {mission.Value.Jobs.First()} | Rank: {mission.Value.Rank}");
+                }
+            }
+
+            if (modeSelected == ModeSelect.LevelMode)
+            {
+                // 从当前档往下找：优先用户勾选的任务，没有再用 QuickLevelList
+                foreach (var tier in new uint[] { 90, 50, 10 }.Where(x => x <= levelingTier))
+                {
+                    var tierMissions = levelingCandidates.Where(x => x.Level == tier).ToList();
+                    var picked = tierMissions.Where(x => x.Preferred).ToList();
+                    if (picked.Count == 0)
+                        picked = tierMissions.Where(x => CosmicHelper.QuickLevelList.Contains(x.Id)).ToList();
+                    if (picked.Count == 0)
+                        continue;
+
+                    if (tier != levelingTier)
+                        IceLogging.Info($"No grabbable Lv.{levelingTier} leveling missions, falling back to Lv.{tier}", tag);
+
+                    foreach (var candidate in picked)
+                        MissionLibrary[LibraryInfo(new(candidate.Id, CosmicHelper.SheetMissionDict[candidate.Id]))].Add(candidate.Id);
+                    break;
                 }
             }
 
@@ -643,6 +669,7 @@ namespace ICE.Scheduler.Tasks
                             IceLogging.Verbose("We need to unlock the Lv. 50 Missions [C Rank] so we get better exp gains", tag);
                             missionId = basicMissionList
                                 .Where(x => CosmicHelper.Unlock_MissionList.Contains(x))
+                                .Where(x => !IsMissionBlocked(x))
                                 .Where(x => CosmicHelper.SheetMissionDict[x].Drank)
                                 .Where(x => CosmicHelper.SheetMissionDict[x].CompletionStatus is CosmicHelper.Status.None)
                                 .FirstOrDefault();
@@ -653,6 +680,7 @@ namespace ICE.Scheduler.Tasks
                             IceLogging.Verbose("We need to unlock the Lv. 90 Missions [B Rank] so we get better exp gains", tag);
                             missionId = basicMissionList
                                 .Where(x => CosmicHelper.Unlock_MissionList.Contains(x))
+                                .Where(x => !IsMissionBlocked(x))
                                 .Where(x => CosmicHelper.SheetMissionDict[x].CRank)
                                 .Where(x => CosmicHelper.SheetMissionDict[x].CompletionStatus is CosmicHelper.Status.None)
                                 .FirstOrDefault();
@@ -1285,6 +1313,34 @@ namespace ICE.Scheduler.Tasks
             return false;
         }
         private static int retryCheck = 0;
+
+        // 领取多次仍没开始的任务（如平均品级不够，提示“尚未满足探索任务的领取条件”）暂时跳过，避免一直重试
+        // 值是标记时该任务职业的等级，职业升级后重新尝试；每次点开始时清空
+        private const int MaxGrabAttempts = 5;
+        private static readonly Dictionary<uint, int> BlockedMissions = new();
+        private static uint grabAttemptMission = 0;
+        private static int grabAttempts = 0;
+
+        internal static void ClearBlockedMissions()
+        {
+            BlockedMissions.Clear();
+            grabAttemptMission = 0;
+            grabAttempts = 0;
+        }
+
+        private static bool IsMissionBlocked(uint missionId)
+        {
+            if (!BlockedMissions.TryGetValue(missionId, out var blockedLevel))
+                return false;
+
+            if (Player.GetLevel((Job)CosmicHelper.SheetMissionDict[missionId].Jobs.First()) > blockedLevel)
+            {
+                BlockedMissions.Remove(missionId);
+                return false;
+            }
+
+            return true;
+        }
         private static bool? GrabMission(uint missionId, bool reroll = false)
         {
             string tag = "[Check Missions: Grab Mission]";
@@ -1292,6 +1348,8 @@ namespace ICE.Scheduler.Tasks
             if (CosmicHelper.CurrentLunarMission != 0)
             {
                 retryCheck = 0;
+                grabAttemptMission = 0;
+                grabAttempts = 0;
                 Mission_Settings.ResetNodeCounter();
 
                 if (reroll)
@@ -1321,7 +1379,33 @@ namespace ICE.Scheduler.Tasks
                     if (allmissions.Contains(missionId))
                     {
                         if (EzThrottler.Throttle("Selecting Mission", 1000))
+                        {
+                            if (grabAttemptMission != missionId)
+                            {
+                                grabAttemptMission = missionId;
+                                grabAttempts = 0;
+                            }
+
+                            if (!reroll && grabAttempts >= MaxGrabAttempts)
+                            {
+                                BlockedMissions[missionId] = Player.GetLevel((Job)sheetInfo.Jobs.First());
+                                grabAttemptMission = 0;
+                                grabAttempts = 0;
+
+                                IceLogging.Warning($"Mission {missionId} [{sheetInfo.Name}] did not start after {MaxGrabAttempts} attempts (requirements not met?), skipping it until the job levels up or the plugin is restarted", tag);
+                                Svc.Chat.Print(new()
+                                {
+                                    Message = string.Format(T("Unable to grab mission \"{0}\" (requirements not met, e.g. average item level), skipping it for now."), sheetInfo.Name),
+                                    Name = "I.C.E.",
+                                    Type = Dalamud.Game.Text.XivChatType.Notice
+                                });
+                                P.TaskManager.Tasks.Clear();
+                                return true;
+                            }
+
+                            grabAttempts++;
                             InitiateMission(missionId);
+                        }
                     }
                     else
                     {

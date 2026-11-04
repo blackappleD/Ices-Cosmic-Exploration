@@ -992,6 +992,7 @@ internal static class L10n
         ["Auto equip recommended gear with Gearsetter (Leveling Mode)"] = "练级模式下使用 Gearsetter 自动穿戴推荐装备",
         ["Before grabbing each mission in Leveling Mode, equips the gear recommended by Gearsetter for the current gearset.\n"] = "练级模式下每次领取任务前，按 Gearsetter 对当前套装的推荐自动换装。\n",
         ["Requires the Gearsetter plugin."] = "需要安装 Gearsetter 插件。",
+        ["Unable to grab mission \"{0}\" (requirements not met, e.g. average item level), skipping it for now."] = "无法领取任务“{0}”（未满足领取条件，如平均品级不足），暂时跳过。",
         ["Equip recommended gear with Gearsetter when starting"] = "点开始时使用 Gearsetter 穿戴推荐装备",
         ["When pressing start, equips the gear recommended by Gearsetter for the current gearset once before doing anything else.\n"] = "点开始后先按 Gearsetter 对当前套装的推荐换一次装，再开始后续流程。\n",
         ["Move replaced gear to inventory"] = "将换下的装备放回背包",
