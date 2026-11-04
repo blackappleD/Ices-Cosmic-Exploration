@@ -992,6 +992,8 @@ internal static class L10n
         ["Auto equip recommended gear with Gearsetter (Leveling Mode)"] = "练级模式下使用 Gearsetter 自动穿戴推荐装备",
         ["Before grabbing each mission in Leveling Mode, equips the gear recommended by Gearsetter for the current gearset.\n"] = "练级模式下每次领取任务前，按 Gearsetter 对当前套装的推荐自动换装。\n",
         ["Requires the Gearsetter plugin."] = "需要安装 Gearsetter 插件。",
+        ["Equip recommended gear with Gearsetter when starting"] = "点开始时使用 Gearsetter 穿戴推荐装备",
+        ["When pressing start, equips the gear recommended by Gearsetter for the current gearset once before doing anything else.\n"] = "点开始后先按 Gearsetter 对当前套装的推荐换一次装，再开始后续流程。\n",
         ["Move replaced gear to inventory"] = "将换下的装备放回背包",
         ["Also move replaced main hand / off hand to inventory"] = "换下的主手/副手也放回背包",
         ["{0} Repo is Installed"] = "{0} 仓库已安装",

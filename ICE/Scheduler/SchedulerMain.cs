@@ -13,6 +13,9 @@ namespace ICE.Scheduler
             Mission_Settings.SelectedJob = (uint)Player.Job;
             IceLogging.Info($"Player starting job upon pressing the start: {Mission_Settings.SelectedJob}");
             GenericManager.StorePandoraStates();
+            // 抽奖界面打开时自动开始的是抽奖，不需要换装
+            if (C.StartGearsetter && P.Gearsetter.Installed && !AddonHelper.IsAddonActive("WKSLottery"))
+                Task_Gearsetter.Enqueue();
             return true;
         }
         internal static bool DisablePlugin()

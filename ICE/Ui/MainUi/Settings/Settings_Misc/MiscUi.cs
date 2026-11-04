@@ -62,9 +62,20 @@ public static partial class SettingsUi
     {
         Label = T("Auto equip recommended gear with Gearsetter (Leveling Mode)"),
         Category = AutoUseCategory,
-        Keywords = new[] { "Gearsetter", "Gear", "Equip", "Leveling", "Inventory", "Armoury", "Weapon" },
+        Keywords = new[] { "Gearsetter", "Gear", "Equip", "Start", "Leveling", "Inventory", "Armoury", "Weapon" },
         Draw = () =>
         {
+            var startGearsetter = C.StartGearsetter;
+            if (ImGui.Checkbox(T("Equip recommended gear with Gearsetter when starting"), ref startGearsetter))
+            {
+                C.StartGearsetter = startGearsetter;
+                C.Save();
+            }
+
+            ImGui_Ice.IconWithTooltip(FontAwesomeIcon.QuestionCircle,
+                T("When pressing start, equips the gear recommended by Gearsetter for the current gearset once before doing anything else.\n") +
+                T("Requires the Gearsetter plugin."));
+
             var useGearsetter = C.LevelingGearsetter;
             if (ImGui.Checkbox(T("Auto equip recommended gear with Gearsetter (Leveling Mode)"), ref useGearsetter))
             {
@@ -76,7 +87,7 @@ public static partial class SettingsUi
                 T("Before grabbing each mission in Leveling Mode, equips the gear recommended by Gearsetter for the current gearset.\n") +
                 T("Requires the Gearsetter plugin."));
 
-            using (ImRaii.Disabled(!useGearsetter))
+            using (ImRaii.Disabled(!useGearsetter && !startGearsetter))
             {
                 ImGui.Indent();
 
