@@ -225,6 +225,10 @@ namespace ICE.Scheduler.Tasks
                 {
                     if (modeSelected == ModeSelect.LevelMode)
                     {
+                        // 练级模式不做紧急探索任务
+                        if (mission.Value.IsCritical)
+                            continue;
+
                         bool preferred = hasEnabledLevelingMissions ? config.Enabled : CosmicHelper.QuickLevelList.Contains(mission.Key);
                         if (!preferred && !CosmicHelper.QuickLevelList.Contains(mission.Key))
                             continue;
