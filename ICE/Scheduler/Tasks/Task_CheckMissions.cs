@@ -5,6 +5,7 @@ using ICE.Sounds;
 using ICE.Utilities.Cosmic_Helper;
 using ICE.Utilities.GatheringHelper;
 using ICE.Utilities.GatheringHelper.RouteLoader;
+using Dalamud.Game.Text.SeStringHandling;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -1318,18 +1319,52 @@ namespace ICE.Scheduler.Tasks
         }
         private static int retryCheck = 0;
 
-        // 领取多次仍没开始的任务（如平均品级不够，提示“尚未满足探索任务的领取条件”）暂时跳过，避免一直重试
+        // 领不了的任务（如平均品级不够，提示“尚未满足探索任务的领取条件”）暂时跳过，避免一直重试
         // 值是标记时该任务职业的等级，职业升级后重新尝试；每次点开始时清空
         private const int MaxGrabAttempts = 5;
         private static readonly Dictionary<uint, int> BlockedMissions = new();
-        private static uint grabAttemptMission = 0;
-        private static int grabAttempts = 0;
+        // 领取失败时游戏可能短暂写入任务 ID，流程会绕一圈再回来领，所以按任务累计次数，交付任务后才清零
+        private static readonly Dictionary<uint, int> GrabAttempts = new();
+        private static uint lastInitiatedMission = 0;
+        private static DateTime lastInitiateTime = DateTime.MinValue;
 
         internal static void ClearBlockedMissions()
         {
             BlockedMissions.Clear();
-            grabAttemptMission = 0;
-            grabAttempts = 0;
+            GrabAttempts.Clear();
+            lastInitiatedMission = 0;
+        }
+
+        internal static void ClearGrabAttempts() => GrabAttempts.Clear();
+
+        // 刚发起领取就弹出错误提示，说明这个任务领不了，直接跳过
+        internal static void OnErrorToast(ref SeString message, ref bool isHandled)
+        {
+            if (SchedulerMain.State == IceState.Idle || lastInitiatedMission == 0)
+                return;
+            if (DateTime.Now - lastInitiateTime > TimeSpan.FromSeconds(3))
+                return;
+
+            var missionId = lastInitiatedMission;
+            lastInitiatedMission = 0;
+            BlockMission(missionId, $"error toast: {message.TextValue}");
+        }
+
+        private static void BlockMission(uint missionId, string reason)
+        {
+            if (!CosmicHelper.SheetMissionDict.TryGetValue(missionId, out var sheetInfo) || BlockedMissions.ContainsKey(missionId))
+                return;
+
+            BlockedMissions[missionId] = Player.GetLevel((Job)sheetInfo.Jobs.First());
+            GrabAttempts.Remove(missionId);
+
+            IceLogging.Warning($"Mission {missionId} [{sheetInfo.Name}] can't be grabbed ({reason}), skipping it until the job levels up or the plugin is restarted", "[Check Missions: Grab Mission]");
+            Svc.Chat.Print(new()
+            {
+                Message = string.Format(T("Unable to grab mission \"{0}\" (requirements not met, e.g. average item level), skipping it for now."), sheetInfo.Name),
+                Name = "I.C.E.",
+                Type = Dalamud.Game.Text.XivChatType.Notice
+            });
         }
 
         private static bool IsMissionBlocked(uint missionId)
@@ -1349,11 +1384,17 @@ namespace ICE.Scheduler.Tasks
         {
             string tag = "[Check Missions: Grab Mission]";
 
+            if (!reroll && IsMissionBlocked(missionId))
+            {
+                IceLogging.Verbose($"Mission {missionId} is blocked, picking another one", tag);
+                retryCheck = 0;
+                P.TaskManager.Tasks.Clear();
+                return true;
+            }
+
             if (CosmicHelper.CurrentLunarMission != 0)
             {
                 retryCheck = 0;
-                grabAttemptMission = 0;
-                grabAttempts = 0;
                 Mission_Settings.ResetNodeCounter();
 
                 if (reroll)
@@ -1384,30 +1425,17 @@ namespace ICE.Scheduler.Tasks
                     {
                         if (EzThrottler.Throttle("Selecting Mission", 1000))
                         {
-                            if (grabAttemptMission != missionId)
+                            GrabAttempts.TryGetValue(missionId, out var attempts);
+                            if (!reroll && attempts >= MaxGrabAttempts)
                             {
-                                grabAttemptMission = missionId;
-                                grabAttempts = 0;
-                            }
-
-                            if (!reroll && grabAttempts >= MaxGrabAttempts)
-                            {
-                                BlockedMissions[missionId] = Player.GetLevel((Job)sheetInfo.Jobs.First());
-                                grabAttemptMission = 0;
-                                grabAttempts = 0;
-
-                                IceLogging.Warning($"Mission {missionId} [{sheetInfo.Name}] did not start after {MaxGrabAttempts} attempts (requirements not met?), skipping it until the job levels up or the plugin is restarted", tag);
-                                Svc.Chat.Print(new()
-                                {
-                                    Message = string.Format(T("Unable to grab mission \"{0}\" (requirements not met, e.g. average item level), skipping it for now."), sheetInfo.Name),
-                                    Name = "I.C.E.",
-                                    Type = Dalamud.Game.Text.XivChatType.Notice
-                                });
+                                BlockMission(missionId, $"did not start after {MaxGrabAttempts} attempts");
                                 P.TaskManager.Tasks.Clear();
                                 return true;
                             }
 
-                            grabAttempts++;
+                            GrabAttempts[missionId] = attempts + 1;
+                            lastInitiatedMission = reroll ? 0 : missionId;
+                            lastInitiateTime = DateTime.Now;
                             InitiateMission(missionId);
                         }
                     }

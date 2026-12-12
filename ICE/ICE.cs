@@ -103,6 +103,7 @@ public sealed partial class ICE : IDalamudPlugin
         EzCmd.Add("/IceCosmic", OnCommand);
         Init();
         Svc.Framework.Update += Tick;
+        Svc.Toasts.ErrorToast += Task_CheckMissions.OnErrorToast;
         Svc.PluginInterface.UiBuilder.Draw += OnDraw;
 
         TaskManager = new(new(showDebug: false, timeLimitMS: 10 * 60 * 3000));
@@ -213,6 +214,7 @@ public sealed partial class ICE : IDalamudPlugin
     {
         GenericHelpers.Safe(RuntimeTracker.Flush);
         GenericHelpers.Safe(() => Svc.Framework.Update -= Tick);
+        GenericHelpers.Safe(() => Svc.Toasts.ErrorToast -= Task_CheckMissions.OnErrorToast);
         GenericHelpers.Safe(() => Svc.PluginInterface.UiBuilder.Draw -= OnDraw);
         GenericHelpers.Safe(() => Svc.PluginInterface.UiBuilder.Draw -= windowSystem.Draw);
         GenericHelpers.Safe(() => Svc.ClientState.TerritoryChanged -= OnTerritoryChange);

@@ -167,6 +167,7 @@ namespace ICE.Scheduler.Tasks
 
                 UpdateScoreInfo();
                 Mission_Settings.TurninState = TurninState.None;
+                Task_CheckMissions.ClearGrabAttempts();
 
                 CosmicHelper.Task_UpdateRelicMissionInfo();
 
