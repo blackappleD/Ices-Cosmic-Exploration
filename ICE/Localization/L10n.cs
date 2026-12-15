@@ -71,6 +71,8 @@ internal static class L10n
         ["Enable/disable mission for automation"] = "启用/禁用该任务用于自动化",
         ["Left click for options"] = "左键打开选项",
         ["Enable All"] = "全部启用",
+        ["The current mode picks missions by itself and ignores the ticks in the list."] = "当前模式会自己挑任务，不看列表里的勾选。",
+        ["Tick or untick every mission currently shown in the list (filters apply)."] = "勾选或取消当前列表里显示的全部任务（按当前筛选结果）。",
         ["Right-click to clear filters."] = "右键清空筛选。",
         ["Disable All"] = "全部禁用",
         ["Manual mode - requires manual intervention"] = "手动模式（需要手动介入）",

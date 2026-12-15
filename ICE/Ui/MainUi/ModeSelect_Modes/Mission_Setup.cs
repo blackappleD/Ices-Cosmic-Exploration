@@ -450,6 +450,8 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                     if (!missionButtons.Success)
                         return;
 
+                    DrawEnableAllCheckbox();
+
                     ImGui_Ice.DrawRankButton(T("Red Alert"), MissionFilter.RedAlert, MissionTable);
                     ImGui_Ice.DrawRankButton(T("Sequence"), MissionFilter.Sequence, MissionTable);
                     ImGui_Ice.DrawRankButton(T("Weather"), MissionFilter.Weather, MissionTable);
@@ -493,6 +495,51 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                 }
                 ImGui.EndChild();
             }
+        }
+
+        // 一键勾选/取消当前列表（经过筛选后显示出来的任务）里的全部任务
+        private static void DrawEnableAllCheckbox()
+        {
+            // 和任务表“启用”列一致：这些模式下勾选不生效，表里也不显示勾选框
+            bool selectionIgnored = C.SelectedMode == ModeSelect.MissionGoldMode
+                                 || (C.SelectedMode == ModeSelect.RelicMode && !C.XPRelicOnlyEnabled);
+
+            var visible = MissionTable?.FilteredItems;
+            bool hasItems = visible != null && visible.Count > 0;
+            bool allEnabled = hasItems && visible!.All(x => x.Item1.Enabled());
+
+            using (ImRaii.Disabled(selectionIgnored || !hasItems))
+            {
+                if (ImGui.Checkbox(T("Enable All"), ref allEnabled) && hasItems)
+                {
+                    foreach (var (item, _) in visible!)
+                    {
+                        if (!C.MissionConfig.TryGetValue(item.Id, out var config))
+                            continue;
+
+                        config.Enabled = allEnabled;
+                        // 和单个勾选一致：开启连续任务时把它的前置任务一起开启
+                        if (allEnabled && CosmicHelper.SheetMissionDict.TryGetValue(item.Id, out var sheetInfo))
+                        {
+                            foreach (var prevMission in sheetInfo.SequenceMissions_Previous)
+                            {
+                                if (C.MissionConfig.TryGetValue(prevMission, out var prevConfig))
+                                    prevConfig.Enabled = true;
+                            }
+                        }
+                    }
+
+                    C.Save();
+                    MissionTable!.SetFilterDirty();
+                }
+            }
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            {
+                ImGui.SetTooltip(selectionIgnored
+                    ? T("The current mode picks missions by itself and ignores the ticks in the list.")
+                    : T("Tick or untick every mission currently shown in the list (filters apply)."));
+            }
+            ImGui.SameLine(0, 10 * ImGuiHelpers.GlobalScale);
         }
     }
 }
