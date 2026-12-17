@@ -1166,6 +1166,11 @@ namespace ICE.Scheduler.Tasks
                 var warpNpc = BurrowWarpNpc;
                 if (warpNpc == null)
                 {
+                    // NPC 刚传送过来时可能还没加载，先走到 NPC 预设坐标附近等候。
+                    // 坐标由 Lumina 从 Map(959) 反推地图格 (22.0, 13.2) → 世界 (1049, -1.4, 609)。
+                    var npcApproachPos = new Vector3(1049.0f, -1.4f, 609.4f);
+                    if (!Approach(npcApproachPos, WarpNpcRange + 2f))
+                        return false;
                     if (EzThrottler.Throttle("Errands_WarpNpcMissing", 5000))
                         IceLogging.Warning($"Waiting for burrow warp NPC (驾行威) to appear for {CosmicMoonRegistry.ByTerritoryId[_originMoon].DisplayName}", tag);
                     return false;
