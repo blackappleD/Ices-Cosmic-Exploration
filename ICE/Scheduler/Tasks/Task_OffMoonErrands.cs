@@ -1140,26 +1140,29 @@ namespace ICE.Scheduler.Tasks
             else
             {
                 // 步骤2：WKSPlanetSelect「选择目的地」弹窗 —— 切换到目标星球后点移动
-                // 界面为轮播式，默认选中奥克塞西亚。
-                // callback: (2) = 向左翻, (3) = 向右翻, (0) = 确认（移动）当前选中星球。
-                // 遍历 UldManager.NodeList（ClientStructs 平铺全量节点表）找包含已知星球名的 TextNode，
-                // 不符合就翻页直到匹配，再点移动。不再靠猜 NodeId，避免非 TextNode 崩溃。
+                // 界面为轮播式，默认选中奥克塞西亚（ExpeditionTabIndex=3，位于最右侧）。
+                // callback: 0=确认（移动），2=向左翻，3=向右翻（待实测；翻页用 false 避免关闭界面）。
+                // 确认（移动）仍用 true 触发传送。
                 if (GenericHelpers.TryGetAddonByName<AtkUnitBase>("WKSPlanetSelect", out var planetSelect) && GenericHelpers.IsAddonReady(planetSelect))
                 {
                     var moon = CosmicMoonRegistry.ByTerritoryId[_originMoon];
+
                     // 收集所有已知星球名（英文 DisplayName + 本地化 PlaceName，兼容国服/国际服）
                     var allMoonNames = CosmicMoonRegistry.All.Select(m => m.DisplayName).ToList();
                     foreach (var m2 in CosmicMoonRegistry.All)
                     {
-                        if (Svc.Data.GetExcelSheet<TerritoryType>().TryGetRow(m2.TerritoryId, out var territory))
+                        if (Svc.Data.GetExcelSheet<TerritoryType>().TryGetRow(m2.TerritoryId, out var territory2))
                         {
-                            var pn = territory.PlaceName.Value.Name.GetText().Trim();
+                            var pn = territory2.PlaceName.Value.Name.GetText().Trim();
                             if (pn.Length > 0 && !allMoonNames.Contains(pn)) allMoonNames.Add(pn);
                         }
                     }
-                    int nodeCount = planetSelect->UldManager.NodeListCount;
+
+                    // 从 AtkValues[0] 尝试读当前选中星球的索引（WKS 界面通常在此存选中项）
+                    int currentAtkIndex = planetSelect->AtkValuesCount > 0 ? planetSelect->AtkValues[0].Int : -1;
 
                     // 遍历平铺节点表，找到内容包含已知星球名的第一个 TextNode
+                    int nodeCount = planetSelect->UldManager.NodeListCount;
                     string currentName = "";
                     for (int ni = 0; ni < nodeCount; ni++)
                     {
@@ -1176,8 +1179,8 @@ namespace ICE.Scheduler.Tasks
                         }
                     }
 
-                    // 诊断日志：找不到星球名时打出所有文本节点，帮助确认正确 NodeId
-                    if (currentName.Length == 0 && EzThrottler.Throttle("Errands_PlanetSelectDiag", 10000))
+                    // 诊断日志（每10s）：打出当前 AtkValues[0..7] 和所有文本节点，帮助确认 callback 和节点结构
+                    if (EzThrottler.Throttle("Errands_PlanetSelectDiag", 10000))
                     {
                         var textDump = new System.Text.StringBuilder();
                         for (int ni = 0; ni < nodeCount; ni++)
@@ -1190,12 +1193,10 @@ namespace ICE.Scheduler.Tasks
                                 var txt = tn != null ? tn->NodeText.ToString().Trim() : "";
                                 textDump.Append($"[{ni}:Id={n->NodeId}='{txt}'] ");
                             }
-                            else
-                            {
-                                textDump.Append($"[{ni}:Id={n->NodeId}:Type={n->Type}] ");
-                            }
                         }
-                        IceLogging.Warning($"WKSPlanetSelect: no planet name TextNode found. Node dump: {textDump}", tag);
+                        int atkMax = Math.Min(8, (int)planetSelect->AtkValuesCount);
+                        var atkDump = string.Join(",", Enumerable.Range(0, atkMax).Select(i => $"[{i}]={planetSelect->AtkValues[i].Int}(t={planetSelect->AtkValues[i].Type})"));
+                        IceLogging.Info($"WKSPlanetSelect diag: name='{currentName}' atkValues[0]={currentAtkIndex} | {atkDump} | textNodes:{textDump}", tag);
                     }
 
                     // 检查当前显示的是不是目标星球
@@ -1206,20 +1207,27 @@ namespace ICE.Scheduler.Tasks
 
                     if (onTarget)
                     {
-                        // 当前就是目标星球，点移动
+                        // 当前就是目标星球，点移动（true = 确认并传送）
                         if (EzThrottler.Throttle("Errands_PlanetSelect", 1000))
                         {
-                            IceLogging.Info($"WKSPlanetSelect: current planet is '{currentName}', clicking 移动 to return to {moon.DisplayName}", tag);
+                            IceLogging.Info($"WKSPlanetSelect: on target '{currentName}', clicking 移动 → {moon.DisplayName}", tag);
                             GenericHandlers.FireCallback("WKSPlanetSelect", true, 0);
                         }
                     }
                     else
                     {
-                        // 还不是目标星球（或读不到名称），向右翻页（callback 3）
+                        // 根据 ExpeditionTabIndex 决定翻页方向：目标在左侧（index 更小）就向左翻（2），否则向右（3）。
+                        // 读不到 currentName 时回退 AtkValues[0]；再读不到就假设当前是奥克塞西亚（tabIndex=3）。
+                        int targetTabIdx = moon.ExpeditionTabIndex;
+                        int currentTabIdx = currentAtkIndex >= 0 ? currentAtkIndex
+                                            : (int)CosmicMoonRegistry.Auxesia.ExpeditionTabIndex;
+                        int scrollCb = targetTabIdx < currentTabIdx ? 2 : 3;
+
+                        // 翻页用 false，不关闭界面
                         if (EzThrottler.Throttle("Errands_PlanetSelectScroll", 800))
                         {
-                            IceLogging.Info($"WKSPlanetSelect: current planet is '{currentName}', scrolling right to find {moon.DisplayName}", tag);
-                            GenericHandlers.FireCallback("WKSPlanetSelect", true, 3);
+                            IceLogging.Info($"WKSPlanetSelect: name='{currentName}'(atkIdx={currentAtkIndex}) → cb={scrollCb} to find {moon.DisplayName}(tabIdx={targetTabIdx})", tag);
+                            GenericHandlers.FireCallback("WKSPlanetSelect", false, scrollCb);
                         }
                     }
                     return false;
