@@ -30,13 +30,11 @@ namespace ICE.Scheduler.Tasks
     {
         private const uint BestwayBurrowAetheryte = 175;
         private const string MoonTravelSheet = "transport/AetheryteBestwaysBurrow";
-        // WKSWarp 表里每行对应一个星球的兔洞入口航行威 EObj DataID：
-        // row 1 (Sinus, ExpeditionTabIndex 0) = 2015123
-        // row 2 (Phaenna, ExpeditionTabIndex 1) = 2015124
-        // row 3 (Oizys,   ExpeditionTabIndex 2) = 2015125
-        // row 4 (Auxesia,  ExpeditionTabIndex 3) = 2015126
-        // DataID = WKSWarpBaseDataId + ExpeditionTabIndex + 1
-        private const uint WKSWarpBaseDataId = 2015122;
+        // 兔洞里各星球的入口驾行威（ENpcResident RowId，即游戏内 BaseId）。
+        // 兔洞（territory 959）内有两个驾行威 1052592 / 1052581，位于同一位置，
+        // 与哪个对话都弹出包含各星球目的地的 SelectString 菜单，由 MoonOptionTexts() 选中目标星球；
+        // Sinus 星球（1237）上的 1052582 是回程终点，不是兔洞里的交互对象。
+        private static readonly uint[] BurrowWarpNpcIds = [1052592, 1052581];
 
         private const uint DresserEventId = 721347;
         private const uint ArmoireEventId = 720978;
@@ -1031,14 +1029,11 @@ namespace ICE.Scheduler.Tasks
             => Svc.Objects.FirstOrDefault(o => o.ObjectKind == ObjectKind.Aetheryte && o.BaseId == BestwayBurrowAetheryte);
 
         /// <summary>
-        /// 兔洞内对应 _originMoon 的入口航行威（银河威号）EObj DataID。
-        /// 奥克塞西亚（ExpeditionTabIndex 3）对应 DataID 2015126；其他星球同理。
+        /// 兔洞内的驾行威（ENpc）。WKSWarp 表里的 DataID 不是游戏内对象的 BaseId，
+        /// 实际要用 ENpcResident RowId 匹配；两个 RowId 都在场景里时取最近的一个。
         /// </summary>
-        private static uint BurrowWarpDataId
-            => WKSWarpBaseDataId + (uint)CosmicMoonRegistry.ByTerritoryId[_originMoon].ExpeditionTabIndex + 1;
-
         private static IGameObject? BurrowWarpNpc
-            => Svc.Objects.OrderBy(Player.DistanceTo).FirstOrDefault(o => o.BaseId == BurrowWarpDataId);
+            => Svc.Objects.OrderBy(Player.DistanceTo).FirstOrDefault(o => BurrowWarpNpcIds.Contains(o.BaseId));
 
         private static bool? TeleportToBestwayBurrow()
         {
@@ -1108,7 +1103,7 @@ namespace ICE.Scheduler.Tasks
             }
 
             // 奥克塞西亚：兔洞大水晶（以太之光）可直接传送。
-            // 其他星球：大水晶只有前往奥克塞西亚的选项，必须改走兔洞内对应星球的入口航行威（银河威号）。
+            // 其他星球：大水晶只有前往奥克塞西亚的选项，必须改走兔洞内的驾行威，再在菜单里选目标星球。
             if (_originMoon == CosmicMoonRegistry.Auxesia.TerritoryId)
             {
                 var aetheryte = BestwayAetheryte;
@@ -1128,13 +1123,13 @@ namespace ICE.Scheduler.Tasks
                 if (warpNpc == null)
                 {
                     if (EzThrottler.Throttle("Errands_WarpNpcMissing", 5000))
-                        IceLogging.Warning($"Waiting for burrow warp NPC (DataID {BurrowWarpDataId}) to appear for {CosmicMoonRegistry.ByTerritoryId[_originMoon].DisplayName}", tag);
+                        IceLogging.Warning($"Waiting for burrow warp NPC (驾行威) to appear for {CosmicMoonRegistry.ByTerritoryId[_originMoon].DisplayName}", tag);
                     return false;
                 }
 
                 if (Approach(warpNpc.Position, AetheryteRange) && !GenericHelpers.IsOccupied() && EzThrottler.Throttle("Errands_WarpNpcInteract", 3000))
                 {
-                    IceLogging.Info($"Interacting with burrow warp NPC (DataID {BurrowWarpDataId}) to return to {CosmicMoonRegistry.ByTerritoryId[_originMoon].DisplayName}", tag);
+                    IceLogging.Info($"Interacting with burrow warp NPC (驾行威, BaseId {warpNpc.BaseId}) to return to {CosmicMoonRegistry.ByTerritoryId[_originMoon].DisplayName}", tag);
                     Svc.Targets.Target = warpNpc;
                     Utils.InteractWithObject(warpNpc);
                 }
@@ -1145,7 +1140,7 @@ namespace ICE.Scheduler.Tasks
         /// <summary>
         /// SelectString 菜单中前往目标星球的选项候选文本。
         /// 奥克塞西亚时用于兔洞以太之光菜单（transport/AetheryteBestwaysBurrow 行 4）；
-        /// 其他星球时用于兔洞入口航行威（银河威号）的 SelectString 菜单，选项含各星球地名。
+        /// 其他星球时用于兔洞驾行威的 SelectString 菜单，选项含各星球地名。
         /// 两种情况均以 TerritoryType PlaceName 兜底。
         /// </summary>
         private static List<string> MoonOptionTexts()
