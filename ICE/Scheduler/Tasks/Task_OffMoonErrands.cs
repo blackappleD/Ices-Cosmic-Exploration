@@ -1139,31 +1139,42 @@ namespace ICE.Scheduler.Tasks
             }
             else
             {
-                // 步骤2：WKSPlanetSelect「选择目的地」弹窗 —— 选目标星球
-                // WKSPlanetSelect 表：row 0=月门基地, row 1=Sinus, row 2=Phaenna, row 3=Auxesia
-                // Oizys 在该表中无对应行，驾行威无法直接传送至 Oizys（需要实测确认其实际回程方式）。
+                // 步骤2：WKSPlanetSelect「选择目的地」弹窗 —— 切换到目标星球后点移动
+                // 界面为轮播式，默认选中奥克塞西亚。
+                // callback: (2) = 向左翻, (3) = 向右翻, (0) = 确认（移动）当前选中星球。
+                // 通过读中间大星球节点（NodeId 7）的文本判断当前是哪颗星球，不符合就翻页直到匹配，再点移动。
                 if (GenericHelpers.TryGetAddonByName<AtkUnitBase>("WKSPlanetSelect", out var planetSelect) && GenericHelpers.IsAddonReady(planetSelect))
                 {
                     var moon = CosmicMoonRegistry.ByTerritoryId[_originMoon];
-                    // 明确映射，不用 tab+1 推导（Oizys 无对应行）
-                    int rowId = _originMoon switch
+
+                    // 读界面中间大球下方的星球名文本（NodeId 7 是星球名 TextNode）
+                    string currentName = "";
+                    var nameNode = planetSelect->GetNodeById(7);
+                    if (nameNode != null)
+                        currentName = nameNode->GetAsAtkTextNode()->NodeText.ToString().Trim();
+
+                    // 检查当前显示的是不是目标星球（用 PlaceName 和 DisplayName 双重匹配）
+                    var targetTexts = MoonOptionTexts();
+                    bool onTarget = targetTexts.Any(t => currentName.Contains(t, StringComparison.OrdinalIgnoreCase))
+                                    || currentName.Contains(moon.DisplayName, StringComparison.OrdinalIgnoreCase);
+
+                    if (onTarget)
                     {
-                        1237 => 1, // Sinus
-                        1291 => 2, // Phaenna
-                        1319 => 3, // Auxesia（通常走大水晶分支，此处保底）
-                        _ => -1,   // Oizys 或未知：表中无对应行
-                    };
-                    if (rowId < 0)
-                    {
-                        if (EzThrottler.Throttle("Errands_PlanetSelectUnsupported", 10000))
-                            IceLogging.Warning($"WKSPlanetSelect has no row for {moon.DisplayName} — cannot auto-return; closing menu", tag);
-                        GenericHandlers.FireCallback("WKSPlanetSelect", true, -1);
-                        return false;
+                        // 当前就是目标星球，点移动
+                        if (EzThrottler.Throttle("Errands_PlanetSelect", 1000))
+                        {
+                            IceLogging.Info($"WKSPlanetSelect: current planet is '{currentName}', clicking 移动 to return to {moon.DisplayName}", tag);
+                            GenericHandlers.FireCallback("WKSPlanetSelect", true, 0);
+                        }
                     }
-                    if (EzThrottler.Throttle("Errands_PlanetSelect", 1000))
+                    else
                     {
-                        IceLogging.Info($"WKSPlanetSelect: selecting row {rowId} for {moon.DisplayName}", tag);
-                        GenericHandlers.FireCallback("WKSPlanetSelect", true, 0, rowId);
+                        // 还不是目标星球，向右翻页（callback 3）
+                        if (EzThrottler.Throttle("Errands_PlanetSelectScroll", 800))
+                        {
+                            IceLogging.Info($"WKSPlanetSelect: current planet is '{currentName}', scrolling right to find {moon.DisplayName}", tag);
+                            GenericHandlers.FireCallback("WKSPlanetSelect", true, 3);
+                        }
                     }
                     return false;
                 }
