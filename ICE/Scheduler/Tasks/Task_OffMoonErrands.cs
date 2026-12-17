@@ -59,7 +59,7 @@ namespace ICE.Scheduler.Tasks
         [
             "GrandCompanySupplyReward", "GrandCompanySupplyList",
             "Cabinet", "MiragePrismPrismBoxCrystallize", "MiragePrismPrismBox", "MiragePrismMiragePlate",
-            "SelectIconString", "SelectString", "SelectYesno",
+            "SelectIconString", "SelectString", "SelectYesno", "WKSPlanetSelect",
         ];
 
         private static uint _originMoon;
@@ -621,6 +621,8 @@ namespace ICE.Scheduler.Tasks
         private const float InnkeeperRange = 6f;
         private const float EObjRange = 3f;
         private const float AetheryteRange = 8f;
+        // 驾行威（ENpc）距离比以太之光更近才能交互
+        private const float WarpNpcRange = 4f;
 
         /// <summary>到达该城市；innCounts 为 true 时已在该城市的旅馆房间里也算到达。</summary>
         private static bool? TravelToCity(GrandCompany city, bool innCounts = true)
@@ -1103,7 +1105,9 @@ namespace ICE.Scheduler.Tasks
             }
 
             // 奥克塞西亚：兔洞大水晶（以太之光）可直接传送。
-            // 其他星球：大水晶只有前往奥克塞西亚的选项，必须改走兔洞内的驾行威，再在菜单里选目标星球。
+            // 其他星球：大水晶只有前往奥克塞西亚的选项，必须改走兔洞内的驾行威。
+            // 交互流程：SelectIconString「要做什么？」→ 选第0项「移动到探索场景」
+            //           → WKSPlanetSelect「选择目的地」→ FireCallback 选目标星球。
             if (_originMoon == CosmicMoonRegistry.Auxesia.TerritoryId)
             {
                 var aetheryte = BestwayAetheryte;
@@ -1119,6 +1123,46 @@ namespace ICE.Scheduler.Tasks
             }
             else
             {
+                // 步骤2：WKSPlanetSelect「选择目的地」弹窗 —— 选目标星球
+                // WKSPlanetSelect 表：row 0=月门基地, row 1=Sinus, row 2=Phaenna, row 3=Auxesia
+                // Oizys 在该表中无对应行，驾行威无法直接传送至 Oizys（需要实测确认其实际回程方式）。
+                if (GenericHelpers.TryGetAddonByName<AtkUnitBase>("WKSPlanetSelect", out var planetSelect) && GenericHelpers.IsAddonReady(planetSelect))
+                {
+                    var moon = CosmicMoonRegistry.ByTerritoryId[_originMoon];
+                    // 明确映射，不用 tab+1 推导（Oizys 无对应行）
+                    int rowId = _originMoon switch
+                    {
+                        1237 => 1, // Sinus
+                        1291 => 2, // Phaenna
+                        1319 => 3, // Auxesia（通常走大水晶分支，此处保底）
+                        _ => -1,   // Oizys 或未知：表中无对应行
+                    };
+                    if (rowId < 0)
+                    {
+                        if (EzThrottler.Throttle("Errands_PlanetSelectUnsupported", 10000))
+                            IceLogging.Warning($"WKSPlanetSelect has no row for {moon.DisplayName} — cannot auto-return; closing menu", tag);
+                        GenericHandlers.FireCallback("WKSPlanetSelect", true, -1);
+                        return false;
+                    }
+                    if (EzThrottler.Throttle("Errands_PlanetSelect", 1000))
+                    {
+                        IceLogging.Info($"WKSPlanetSelect: selecting row {rowId} for {moon.DisplayName}", tag);
+                        GenericHandlers.FireCallback("WKSPlanetSelect", true, 0, rowId);
+                    }
+                    return false;
+                }
+
+                // 步骤1：SelectIconString「要做什么？」—— 选第0项「移动到探索场景」
+                if (GenericHelpers.TryGetAddonMaster<SelectIconString>("SelectIconString", out var iconMenu) && iconMenu.IsAddonReady)
+                {
+                    if (iconMenu.Entries.Length > 0 && EzThrottler.Throttle("Errands_WarpNpcMenu", 1000))
+                    {
+                        IceLogging.Info($"SelectIconString: selecting entry 0 ({iconMenu.Entries[0].Text}) to travel to {CosmicMoonRegistry.ByTerritoryId[_originMoon].DisplayName}", tag);
+                        iconMenu.Entries[0].Select();
+                    }
+                    return false;
+                }
+
                 var warpNpc = BurrowWarpNpc;
                 if (warpNpc == null)
                 {
@@ -1127,7 +1171,7 @@ namespace ICE.Scheduler.Tasks
                     return false;
                 }
 
-                if (Approach(warpNpc.Position, AetheryteRange) && !GenericHelpers.IsOccupied() && EzThrottler.Throttle("Errands_WarpNpcInteract", 3000))
+                if (Approach(warpNpc.Position, WarpNpcRange) && !GenericHelpers.IsOccupied() && EzThrottler.Throttle("Errands_WarpNpcInteract", 3000))
                 {
                     IceLogging.Info($"Interacting with burrow warp NPC (驾行威, BaseId {warpNpc.BaseId}) to return to {CosmicMoonRegistry.ByTerritoryId[_originMoon].DisplayName}", tag);
                     Svc.Targets.Target = warpNpc;
