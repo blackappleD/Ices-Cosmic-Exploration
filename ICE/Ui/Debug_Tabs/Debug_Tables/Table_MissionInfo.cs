@@ -121,7 +121,7 @@ namespace ICE.Ui.Debug_Tabs.Debug_Tables
 
             if (ImGui.Button("Clear stored scores"))
             {
-                C.ScoreKeeper.Clear();
+                G.ScoreKeeper.Clear();
                 C.Save();
             }
 

@@ -1,4 +1,4 @@
-﻿using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using FFXIVClientStructs.FFXIV.Client.Game.UI;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -7,6 +7,7 @@ namespace ICE.ConfigFiles;
 
 public partial class Config
 {
+    /// <summary>旧版「全局 + 角色覆写」的覆写项，只在迁移到每角色配置时读取（见 CharacterConfigs）。</summary>
     public class CharacterOverride
     {
         /// <summary>该角色专属的动作列表；null 表示沿用全局列表。</summary>
@@ -46,27 +47,10 @@ public partial class Config
         public bool? AutoArmoire { get; set; } = null;
     }
 
-    public Dictionary<ulong, CharacterOverride> CharacterOverrides { get; set; } = new();
-    public Dictionary<ulong, string> KnownCharacters { get; set; } = new();
-
     /// <summary>每个角色的实际运行时长（只计插件处于运行状态的时间），见 RuntimeTracker。</summary>
     public class CharacterRuntime
     {
         /// <summary>累计运行秒数（本次运行时长只在内存中，见 RuntimeTracker）。</summary>
         public double TotalSeconds { get; set; } = 0;
     }
-
-    // 单独存放，删除角色页签（CharacterOverrides / KnownCharacters）时不会丢失统计
-    public Dictionary<ulong, CharacterRuntime> CharacterRuntimes { get; set; } = new();
-
-    public T Resolve<T>(ulong cid, Func<CharacterOverride, T?> overrideProp, Func<Config, T> globalProp) where T : struct
-        => CharacterOverrides.TryGetValue(cid, out var ov) && overrideProp(ov) is { } val
-            ? val
-            : globalProp(this);
-
-    // Overload for reference types (string, Global_Artisan, etc.)
-    public T ResolveRef<T>(ulong cid, Func<CharacterOverride, T?> overrideProp, Func<Config, T> globalProp) where T : class
-        => CharacterOverrides.TryGetValue(cid, out var ov) && overrideProp(ov) is { } val
-            ? val
-            : globalProp(this);
 }

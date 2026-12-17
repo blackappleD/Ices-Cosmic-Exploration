@@ -44,7 +44,6 @@ public partial class Config
     public bool RemoveAfterGold { get; set; } = false;
     public bool KeepARanks { get; set; } = false;
     public bool ShowExtraMissionInfo { get; set; } = true;
-    public Dictionary<uint, uint> ScoreKeeper { get; set; } = new();
     public Dictionary<uint, MissionSettings> MissionConfig { get; set; } = new();
     public Dictionary<string, List<uint>> Mission_Playlist { get; set; } = new();
 

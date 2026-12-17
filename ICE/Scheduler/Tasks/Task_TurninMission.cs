@@ -461,7 +461,7 @@ namespace ICE.Scheduler.Tasks
 
                 if (scoreDifference is > 0 and < 1000)
                 {
-                    C.ScoreKeeper[PreviousMissionId] = (uint)scoreDifference;
+                    G.ScoreKeeper[PreviousMissionId] = (uint)scoreDifference;
                     if (CosmicHelper.SheetMissionDict.TryGetValue(PreviousMissionId, out var missionInfo))
                     {
                         missionInfo.ClassScore = (uint)scoreDifference;
@@ -471,7 +471,7 @@ namespace ICE.Scheduler.Tasks
                 else
                 {
                     IceLogging.Debug($"Ignoring unreasonable mission score value: {scoreDifference}");
-                    C.ScoreKeeper.Remove(PreviousMissionId);
+                    G.ScoreKeeper.Remove(PreviousMissionId);
                     C.Save();
                 }
             }

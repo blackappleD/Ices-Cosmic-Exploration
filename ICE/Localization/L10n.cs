@@ -1313,6 +1313,23 @@ internal static class L10n
         ["Minimum Grade 8 Dark Matter"] = "最低保留 8 级暗物质",
         ["Current have: {0:N0} Grade 8 Dark Matter"] = "当前持有：{0:N0} 个 8 级暗物质",
         ["Currently have: {0:N0} Grade 8 Dark Matter"] = "当前持有：{0:N0} 个 8 级暗物质",
+        ["Character Profiles"] = "角色配置",
+        ["Every character has its own copy of all ICE settings (missions, priorities, shopping, gathering, actions and so on). Logging into another character switches to that character's settings automatically.\nA character that logs in for the first time starts from the template for new characters."] = "每个角色都有一份独立的 ICE 设置（任务、优先级、兑换、采集、角色动作等全部设置）。登录其他角色时会自动切换到该角色的设置。\n角色第一次登录时，会复制「新角色模板」作为初始设置。",
+        ["Not logged in: you are editing the template for new characters."] = "未登录：当前编辑的是新角色模板。",
+        ["Editing settings for:"] = "当前编辑的角色：",
+        ["Save as template for new characters"] = "存为新角色模板",
+        ["Characters that log in for the first time will start from a copy of the current settings (mission statistics are not copied)."] = "之后第一次登录的角色会以当前设置作为初始设置（不复制任务统计）。",
+        ["Reset to template"] = "重置为模板",
+        ["Replaces all settings of this character with the template for new characters. Mission statistics are kept."] = "用新角色模板覆盖当前角色的全部设置，任务统计保留。",
+        ["Hold CTRL and click."] = "按住 CTRL 点击。",
+        ["Other characters"] = "其他角色",
+        ["Total runtime"] = "总运行时长",
+        ["(uses the template on first login)"] = "（还没有设置，首次登录时使用模板）",
+        ["Copy my settings to this character"] = "把当前设置复制给它",
+        ["Replaces all settings of this character with a copy of the current character's settings. Its mission statistics are kept."] = "用当前角色的设置覆盖该角色的全部设置，该角色的任务统计保留。",
+        ["Use this character's settings"] = "改用它的设置",
+        ["Replaces all settings of the current character with a copy of this character's settings. Your mission statistics are kept."] = "用该角色的设置覆盖当前角色的全部设置，当前角色的任务统计保留。",
+        ["Deletes this character's settings file and removes it from the list. It starts from the template again on its next login. Runtime statistics are kept."] = "删除该角色的设置文件并从列表中移除，下次登录时重新从模板开始。运行时长统计保留。",
         ["Global"] = "全局",
         ["Stop when below x dark matter (Global)"] = "暗物质低于设定值时停止（全局）",
         ["This setting is global and shared across all characters.\nEdit it on the Global tab."] = "该设置为全局项，所有角色共享。\n请到“全局”页签中修改。",
@@ -1720,7 +1737,7 @@ internal static class L10n
 
     internal static string T(string key)
     {
-        if (string.IsNullOrEmpty(key) || !C.UseChineseUi)
+        if (string.IsNullOrEmpty(key) || !G.UseChineseUi)
             return key;
 
         return ZhCn.TryGetValue(key, out var value) ? value : key;

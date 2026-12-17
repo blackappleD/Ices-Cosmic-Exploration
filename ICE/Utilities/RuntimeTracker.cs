@@ -81,8 +81,8 @@ internal static class RuntimeTracker
 
     internal static CharacterRuntime Get(ulong cid)
     {
-        if (!C.CharacterRuntimes.TryGetValue(cid, out var rt))
-            C.CharacterRuntimes[cid] = rt = new();
+        if (!G.CharacterRuntimes.TryGetValue(cid, out var rt))
+            G.CharacterRuntimes[cid] = rt = new();
         return rt;
     }
 
@@ -90,12 +90,12 @@ internal static class RuntimeTracker
         => _sessionSeconds.TryGetValue(cid, out var s) ? s : 0;
 
     internal static double TotalSeconds(ulong cid)
-        => C.CharacterRuntimes.TryGetValue(cid, out var rt) ? rt.TotalSeconds : 0;
+        => G.CharacterRuntimes.TryGetValue(cid, out var rt) ? rt.TotalSeconds : 0;
 
     internal static void Reset(ulong cid)
     {
         _sessionSeconds.Remove(cid);
-        if (C.CharacterRuntimes.Remove(cid))
+        if (G.CharacterRuntimes.Remove(cid))
             C.Save();
     }
 

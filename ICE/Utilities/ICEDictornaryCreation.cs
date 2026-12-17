@@ -1,4 +1,4 @@
-﻿using ICE.ConfigFiles;
+using ICE.ConfigFiles;
 using ICE.Ui;
 using ICE.Ui.DebugWindowTabs;
 using ICE.Ui.MainUi.Settings;
@@ -756,7 +756,7 @@ public sealed partial class ICE
         CosmicHelper.LoadMissionScores();
         const uint maxReasonableMissionScore = 1000;
 
-        foreach (var entry in C.ScoreKeeper)
+        foreach (var entry in G.ScoreKeeper)
         {
             if (CosmicHelper.SheetMissionDict.TryGetValue(entry.Key, out var missionEntry)
                 && missionEntry.ClassScore == 0
@@ -772,7 +772,7 @@ public sealed partial class ICE
             {
                 entry.Value.ClassScore = score;
             }
-            else if (C.ScoreKeeper.TryGetValue(missionId, out var storedScore)
+            else if (G.ScoreKeeper.TryGetValue(missionId, out var storedScore)
                      && storedScore is > 0 and < maxReasonableMissionScore)
             {
                 entry.Value.ClassScore = storedScore;
@@ -922,26 +922,9 @@ public sealed partial class ICE
 
         }
 
-        EnsureAllMission();
         GatheringUtil.RegisterPresets();
         UpdateCriticalWeather();
         CosmicMoonContent.LogContentSummary();
-
-        #region Config Stuff
-
-        foreach (var mission in C.MissionConfig)
-        {
-            if (C.GatherProfiles == null)
-            {
-                C.GatherProfiles = new Dictionary<int, GatherProfile>();
-            }
-            // IceLogging.Debug($"Checking: {mission.Key}");
-            // IceLogging.Debug($"Profile ID: {mission.Value.GProfileId}");
-            if (!C.GatherProfiles.ContainsKey(mission.Value.GProfileId))
-            {
-                mission.Value.GProfileId = 0;
-            }
-        }
 
         // This is here, merely for the reason of I want a random joke to show up every time they boot up the plugin. I even added some more!
         var random = new Random();
@@ -956,6 +939,30 @@ public sealed partial class ICE
             else
             {
                 IceLogging.Error($"Coulnd't find ID: {fishPreset.Key}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// 补齐 / 修正当前角色配置（C）里依赖游戏数据的默认项。
+    /// 插件启动时和每次切换角色配置后都会调用，见 CharacterConfigs。
+    /// </summary>
+    internal static void ApplyConfigFixups()
+    {
+        EnsureAllMission();
+
+
+        foreach (var mission in C.MissionConfig)
+        {
+            if (C.GatherProfiles == null)
+            {
+                C.GatherProfiles = new Dictionary<int, GatherProfile>();
+            }
+            // IceLogging.Debug($"Checking: {mission.Key}");
+            // IceLogging.Debug($"Profile ID: {mission.Value.GProfileId}");
+            if (!C.GatherProfiles.ContainsKey(mission.Value.GProfileId))
+            {
+                mission.Value.GProfileId = 0;
             }
         }
 
@@ -1054,7 +1061,8 @@ public sealed partial class ICE
 
         C.Save();
 
-        #endregion
+        Task_Gamba.EnsureGambaWeightsInitialized();
+        MigrateConfigSettings();
     }
 
     private static void MigrateConfigSettings()

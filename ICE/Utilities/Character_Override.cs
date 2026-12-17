@@ -1,4 +1,4 @@
-﻿using ECommons.GameHelpers;
+using ECommons.GameHelpers;
 using ICE.ConfigFiles;
 using System;
 using System.Collections.Generic;
@@ -7,15 +7,13 @@ using static ICE.ConfigFiles.Config;
 
 namespace ICE.Utilities
 {
+    /// <summary>
+    /// 当前角色的部分设置的便捷访问。设置本身已经是每角色一份（见 CharacterConfigs），这里只是转发到 C。
+    /// </summary>
     public static class Char_Info
     {
-        private static Config G => C; // just an alias for readability
-        private static ulong CID => Player.CID != 0 ? (ulong)Player.CID : 0UL;
-
-        private static CharacterOverride? Ov => C.CharacterOverrides.GetValueOrDefault(CID);
-
         // Character actions (repair / materia / retainer / GC turn-in / glamour storage)
-        public static List<CharacterAction> Actions => Ov?.Actions ?? G.CharacterActions ?? [];
+        public static List<CharacterAction> Actions => C.CharacterActions ?? [];
 
         /// <summary>当前角色列表中第一个已启用的该类动作；没有或未启用时为 null。</summary>
         public static T? Action<T>() where T : CharacterAction
@@ -36,24 +34,24 @@ namespace ICE.Utilities
         public static bool AutoExtractMateria => Action<ExtractMateriaAction>() != null;
 
         // Artisan
-        public static Global_Artisan Artisan_GlobalStandard => Ov?.Artisan_GlobalStandard ?? G.Artisan_GlobalStandard;
-        public static Global_Artisan Artisan_GlobalExpert => Ov?.Artisan_GlobalExpert ?? G.Artisan_GlobalExpert;
+        public static Global_Artisan Artisan_GlobalStandard => C.Artisan_GlobalStandard;
+        public static Global_Artisan Artisan_GlobalExpert => C.Artisan_GlobalExpert;
 
-        // Mount — the four radius/usage ones are global-only
-        public static uint MountId => Ov?.MountId ?? G.MountId;
-        public static string MountName => Ov?.MountName ?? G.MountName;
-        public static bool UseMountOutsideMission => G.UseMountOutsideMission;
-        public static bool UseMountInMission => G.UseMountInMission;
-        public static float MountRadius => G.MountRadius;
-        public static float DismountRadius => G.DismountRadius;
+        // Mount
+        public static uint MountId => C.MountId;
+        public static string MountName => C.MountName;
+        public static bool UseMountOutsideMission => C.UseMountOutsideMission;
+        public static bool UseMountInMission => C.UseMountInMission;
+        public static float MountRadius => C.MountRadius;
+        public static float DismountRadius => C.DismountRadius;
 
-        // Personal return spot — toggle and locations are overridden together
-        public static bool PersonalReturnSpot => Ov?.CrafterLocations != null ? Ov.PersonalReturnSpot ?? false : G.PersonalReturnSpot;
-        public static Dictionary<uint, Vector3> CrafterLocations => Ov?.CrafterLocations ?? G.CrafterLocations;
+        // Personal return spot
+        public static bool PersonalReturnSpot => C.PersonalReturnSpot;
+        public static Dictionary<uint, Vector3> CrafterLocations => C.CrafterLocations;
 
         // Relic
-        public static bool Relic_SwapJob => Ov?.Relic_SwapJob ?? G.Relic_SwapJob;
-        public static uint Relic_BattleJob => Ov?.Relic_BattleJob ?? G.Relic_BattleJob;
-        public static bool Relic_Stylist => Ov?.Relic_Stylist ?? G.Relic_Stylist;
+        public static bool Relic_SwapJob => C.Relic_SwapJob;
+        public static uint Relic_BattleJob => C.Relic_BattleJob;
+        public static bool Relic_Stylist => C.Relic_Stylist;
     }
 }

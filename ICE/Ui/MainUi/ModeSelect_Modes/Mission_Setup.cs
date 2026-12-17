@@ -316,7 +316,7 @@ namespace ICE.Ui.MainUi.ModeSelect_Modes
                     }
                     if (ImGui.Button(T("Open Job Swap Settings")))
                     {
-                        C.SelectedTab = WindowSelection.CharacterSettings;
+                        G.SelectedTab = WindowSelection.CharacterSettings;
                     }
 
                     if (ImGui.Button(T("Save Current Mission Preset")))

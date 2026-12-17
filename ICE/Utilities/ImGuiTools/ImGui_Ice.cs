@@ -68,17 +68,17 @@ public static partial class ImGui_Ice
         // Check for click, nice little rectangle area where it can be clicked at. This takes in account the above things to make sure it's only clicking within this area
         bool isHovered = ImGui.IsMouseHoveringRect(cursorPos, new Vector2(cursorPos.X + width, cursorPos.Y + height));
         bool isClicked = isHovered && ImGui.IsMouseClicked(ImGuiMouseButton.Left);
-        bool isExpanded = C.ExpandedTabs.HasFlag(tab);
+        bool isExpanded = G.ExpandedTabs.HasFlag(tab);
 
         if (isClicked)
         {
             // I hate fucking ? statments lol
-            C.ExpandedTabs = isExpanded
-                ? C.ExpandedTabs & ~tab  // was on → turn off 
-                : C.ExpandedTabs | tab;  // was off → turn on
+            G.ExpandedTabs = isExpanded
+                ? G.ExpandedTabs & ~tab  // was on → turn off 
+                : G.ExpandedTabs | tab;  // was off → turn on
             C.SaveDebounced();
 
-            isExpanded = C.ExpandedTabs.HasFlag(tab);
+            isExpanded = G.ExpandedTabs.HasFlag(tab);
         }
 
         // Change header color slightly on hover, just a nice QOL
@@ -152,7 +152,7 @@ public static partial class ImGui_Ice
     }
     public static void DrawSelectable_Icon(FontAwesomeIcon icon, string label, WindowSelection tab)
     {
-        bool isSelected = C.SelectedTab == tab;
+        bool isSelected = G.SelectedTab == tab;
         float scale = ImGuiHelpers.GlobalScale;
 
         // Change background color if selected
@@ -169,7 +169,7 @@ public static partial class ImGui_Ice
         // Invisible selectable as the clickable area (scaled height)
         if (ImGui.Selectable($"##{label}_{tab.ToString()}", isSelected, ImGuiSelectableFlags.None, new Vector2(width, 25 * scale)))
         {
-            C.SelectedTab = tab;
+            G.SelectedTab = tab;
             C.SaveDebounced();
         }
 
@@ -205,7 +205,7 @@ public static partial class ImGui_Ice
     }
     public static void DrawSelectable_Image(uint iconId, string label, WindowSelection tab)
     {
-        bool isSelected = C.SelectedTab == tab;
+        bool isSelected = G.SelectedTab == tab;
         float scale = ImGuiHelpers.GlobalScale;
 
         // Change background color if selected
@@ -222,7 +222,7 @@ public static partial class ImGui_Ice
         // Invisible selectable as the clickable area (scaled height)
         if (ImGui.Selectable($"##{label}_{tab.ToString()}", isSelected, ImGuiSelectableFlags.None, new Vector2(width, 25 * scale)))
         {
-            C.SelectedTab = tab;
+            G.SelectedTab = tab;
             C.SaveDebounced();
         }
 
@@ -681,13 +681,13 @@ public static partial class ImGui_Ice
         float contentHeight = verticalPadding * 2 + textSize.Y;
 
         // Initialize category state if needed
-        if (!C.Mission_Tabs.ContainsKey(categoryId))
+        if (!G.Mission_Tabs.ContainsKey(categoryId))
         {
-            C.Mission_Tabs[categoryId] = false;
+            G.Mission_Tabs[categoryId] = false;
             C.Save();
         }
 
-        bool isExpanded = C.Mission_Tabs[categoryId];
+        bool isExpanded = G.Mission_Tabs[categoryId];
 
         // Calculate interaction state
         var buttonRect = new Vector2(cursorPos.X + contentWidth, cursorPos.Y + contentHeight);
@@ -697,7 +697,7 @@ public static partial class ImGui_Ice
 
         if (isClicked)
         {
-            C.Mission_Tabs[categoryId] = !isExpanded;
+            G.Mission_Tabs[categoryId] = !isExpanded;
             isExpanded = !isExpanded;
             C.Save();
         }

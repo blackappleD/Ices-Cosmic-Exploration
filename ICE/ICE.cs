@@ -19,8 +19,11 @@ public sealed partial class ICE : IDalamudPlugin
     public static string Name => "ICE";
 
     internal static ICE P = null!;
-    private Config config;
+    // 当前角色的设置（登录其他角色时由 CharacterConfigs 切换）与所有角色共享的全局设置
+    internal Config config = null!;
+    internal GlobalConfig globalConfig = null!;
     public static Config C => P.config;
+    public static GlobalConfig G => P.globalConfig;
     public static PctContext PictoService;
 
     // Missing ECommons PluginService. Update to Svc when ECommons get updated
@@ -63,9 +66,7 @@ public sealed partial class ICE : IDalamudPlugin
     }
     public void Load()
     {
-        EzConfig.Migrate<Config>();
-        config = EzConfig.Init<Config>();
-        config.MigrateCharacterActions();
+        CharacterConfigs.Init();
 
         //IPC's that are used
         Lifestream = new();
@@ -115,7 +116,7 @@ public sealed partial class ICE : IDalamudPlugin
         Svc.PluginInterface.UiBuilder.OpenConfigUi += () =>
         {
             mainWindow.IsOpen = true;
-            C.SelectedTab = WindowSelection.MiscSettings;
+            G.SelectedTab = WindowSelection.MiscSettings;
         };
 
         Svc.ClientState.TerritoryChanged += OnTerritoryChange;
@@ -124,13 +125,12 @@ public sealed partial class ICE : IDalamudPlugin
         MissionTimer = new MissionTimer();
 
         DictionaryCreation();
-        Task_Gamba.EnsureGambaWeightsInitialized();
         CosmicHelper.UpdateCriticalWeather();
         TestLoadRoutes();
         CosmicHelper.Task_UpdateRelicMissionInfo();
         GatheringRouteLoader.LoadAllRoutes();
 
-        MigrateConfigSettings();
+        CharacterConfigs.MarkDataReady();
         _ = Sounds.SoundPlayer.InitializeAsync();
 
         UpdateMissingGathering();
@@ -144,6 +144,7 @@ public sealed partial class ICE : IDalamudPlugin
 
     private void Tick(object _)
     {
+        CharacterConfigs.Tick();
         RuntimeTracker.Tick();
 
         if (Player.Available && PlayerHelper.IsInCosmicZone())
@@ -213,6 +214,7 @@ public sealed partial class ICE : IDalamudPlugin
     public void Dispose()
     {
         GenericHelpers.Safe(RuntimeTracker.Flush);
+        GenericHelpers.Safe(CharacterConfigs.Flush);
         GenericHelpers.Safe(() => Svc.Framework.Update -= Tick);
         GenericHelpers.Safe(() => Svc.Toasts.ErrorToast -= Task_CheckMissions.OnErrorToast);
         GenericHelpers.Safe(() => Svc.PluginInterface.UiBuilder.Draw -= OnDraw);
@@ -250,7 +252,7 @@ public sealed partial class ICE : IDalamudPlugin
         else if (firstArg.ToLower() == "s" || firstArg.ToLower() == "settings")
         {
             mainWindow.IsOpen = true;
-            C.SelectedTab = WindowSelection.MiscSettings;
+            G.SelectedTab = WindowSelection.MiscSettings;
             return;
         }
         else if (firstArg.ToLower() == "clear")

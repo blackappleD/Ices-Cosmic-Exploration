@@ -130,7 +130,7 @@ if (ImGui.Checkbox(T("Auto Hide/Show Planet Tokens"), ref autoShowToken))
     private static string[] GetClassOptionsDisplay()
     {
         // Rebuild only when language toggle flips.
-        bool isZh = C.UseChineseUi;
+        bool isZh = G.UseChineseUi;
         if (classOptionsDisplay.Length == 0 || classOptionsDisplayIsZh != isZh)
         {
             classOptionsDisplayIsZh = isZh;

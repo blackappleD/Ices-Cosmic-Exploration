@@ -15,141 +15,130 @@ namespace ICE.Ui.MainUi.Settings
     {
         public static void Draw()
         {
-            // Register current character whenever this panel is open
-            if (Player.Available)
+            ProfileManager();
+            ImGui.Separator();
+
+            if (ImGui.BeginChild(T("Character Settings")))
             {
-                var cid = (ulong)Player.CID;
-                C.KnownCharacters[cid] = Player.Name;
+                ActionSettings();
+                ImGui.Separator();
+                ArtisanSettingsV2();
+                ImGui.Separator();
+                MountSelection();
+                ImGui.Separator();
+                PersonalReturnSpot();
+                ImGui.Separator();
+                RelicJobSwap();
             }
-
-            if (ImGui.BeginTabBar("CharacterSettingsTabs"))
-            {
-                if (ImGui.BeginTabItem(T("Global")))
-                {
-                    if (ImGui.BeginChild("Global Character Settings"))
-                    {
-                        ActionSettings(null);
-                        ImGui.Separator();
-                        ArtisanSettingsV2(null);
-                        ImGui.Separator();
-                        MountSelection(null);
-                        ImGui.Separator();
-                        PersonalReturnSpot(0, null);
-                        ImGui.Separator();
-                        RelicJobSwap(null);
-                    }
-                    ImGui.EndChild();
-
-                    ImGui.EndTabItem();
-                }
-
-                foreach (var (cid, name) in C.KnownCharacters.ToList())
-                {
-                    bool tabOpen = true;
-                    if (ImGui.BeginTabItem($"{name}##cid_{cid}", ref tabOpen))
-                    {
-                        if (!C.CharacterOverrides.ContainsKey(cid))
-                        {
-                            C.CharacterOverrides[cid] = new();
-                            C.Save();
-                        }
-
-                        if (ImGui.BeginChild("Character Specific"))
-                        {
-                            var ov = C.CharacterOverrides[cid];
-                            RuntimeStats(cid);
-                            ImGui.Separator();
-                            ActionSettings(ov);
-                            ImGui.Separator();
-                            ArtisanSettingsV2(ov);
-                            ImGui.Separator();
-                            MountSelection(ov);
-                            ImGui.Separator();
-                            PersonalReturnSpot(cid, ov);
-                            ImGui.Separator();
-                            RelicJobSwap(ov);
-
-                        }
-                        ImGui.EndChild();
-
-                        ImGui.EndTabItem();
-                    }
-
-                    if (!tabOpen)
-                    {
-                        C.CharacterOverrides.Remove(cid);
-                        C.KnownCharacters.Remove(cid);
-                        C.Save();
-                        break;
-                    }
-                }
-
-                ImGui.EndTabBar();
-            }
+            ImGui.EndChild();
         }
 
         // -------------------------------------------------------------------------
-        // Override helper — renders a small checkbox to toggle the override, then
-        // the actual control (greyed out when not overriding).
-        // drawControl receives the current effective value and should render the
-        // ImGui control, write back into `ov` directly, and return true if changed.
+        // Per-character settings files: which one is active, copy between characters
         // -------------------------------------------------------------------------
-        private static void OverrideField<T>(string id, T globalVal, T? overrideVal, Action<T?> setOverride, Action<T> drawControl) where T : struct
+        private static string CharacterName(ulong cid)
+            => G.KnownCharacters.TryGetValue(cid, out var name) && !string.IsNullOrEmpty(name) ? name : cid.ToString();
+
+        private static bool CtrlButton(string label, string tooltip, bool disabled = false)
         {
-            bool hasOverride = overrideVal.HasValue;
-            if (ImGui.Checkbox($"##ov_{id}", ref hasOverride))
-            {
-                setOverride(hasOverride ? globalVal : null);
-                C.Save();
-            }
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(hasOverride
-                    ? global::ICE.Localization.L10n.T("Override active — click to inherit from Global")
-                    : global::ICE.Localization.L10n.T("Click to override this setting for this character"));
-
-            ImGui.SameLine();
-
-            using (ImRaii.Disabled(!hasOverride))
-                drawControl(overrideVal ?? globalVal);
+            bool clicked;
+            using (ImRaii.Disabled(disabled || !ImGui.GetIO().KeyCtrl))
+                clicked = ImGui.Button(label);
+            if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip(tooltip + "\n" + T("Hold CTRL and click."));
+            return clicked;
         }
 
-        // Reference-type variant (string, Global_Artisan)
-        private static void OverrideFieldRef<T>(string id, T globalVal, T? overrideVal, Action<T?> setOverride, Action<T> drawControl) where T : class
+        private static void ProfileManager()
         {
-            bool hasOverride = overrideVal != null;
-            if (ImGui.Checkbox($"##ov_{id}", ref hasOverride))
+            ImGuiEx.IconWithText(FontAwesomeIcon.Users, T("Character Profiles"));
+            ImGuiEx.HelpMarker(T("Every character has its own copy of all ICE settings (missions, priorities, shopping, gathering, actions and so on). Logging into another character switches to that character's settings automatically.\nA character that logs in for the first time starts from the template for new characters."));
+            ImGui.Dummy(new Vector2(0, 5));
+
+            var active = CharacterConfigs.ActiveCid;
+            if (active == 0)
             {
-                // For reference types, seed with a clone of global so the user starts
-                // from the current global value rather than blank.
-                setOverride(hasOverride ? CloneRef(globalVal) : null);
-                C.Save();
+                ImGui.TextColored(EColor.YellowBright, T("Not logged in: you are editing the template for new characters."));
             }
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(hasOverride
-                    ? global::ICE.Localization.L10n.T("Override active — click to inherit from Global")
-                    : global::ICE.Localization.L10n.T("Click to override this setting for this character"));
+            else
+            {
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextUnformatted(T("Editing settings for:"));
+                ImGui.SameLine();
+                ImGui.TextColored(new Vector4(0.4f, 0.9f, 0.4f, 1f), CharacterName(active));
 
-            ImGui.SameLine();
+                ImGui.SameLine(0, 20);
+                if (CtrlButton(T("Save as template for new characters"),
+                    T("Characters that log in for the first time will start from a copy of the current settings (mission statistics are not copied).")))
+                    CharacterConfigs.SaveCurrentAsTemplate();
 
-            using (ImRaii.Disabled(!hasOverride))
-                drawControl(overrideVal ?? globalVal);
-        }
+                ImGui.SameLine();
+                if (CtrlButton(T("Reset to template"),
+                    T("Replaces all settings of this character with the template for new characters. Mission statistics are kept.")))
+                    CharacterConfigs.ResetCurrentToTemplate();
 
-        // Shallow-clone helper for Global_Artisan seeding
-        private static T CloneRef<T>(T source) where T : class
-        {
-            if (source is Global_Artisan a)
-                return (new Global_Artisan
+                RuntimeStats(active);
+            }
+
+            var others = G.KnownCharacters.Keys.Where(cid => cid != active).OrderBy(CharacterName).ToList();
+            if (others.Count == 0)
+                return;
+
+            ImGui.Dummy(new Vector2(0, 3));
+            if (ImGui.BeginTable("CharacterProfiles", 3, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg))
+            {
+                ImGui.TableSetupColumn(T("Other characters"));
+                ImGui.TableSetupColumn(T("Total runtime"));
+                ImGui.TableSetupColumn("");
+                ImGui.TableHeadersRow();
+
+                foreach (var cid in others)
                 {
-                    SolverType = a.SolverType,
-                    FoodId = a.FoodId,
-                    FoodHQ = a.FoodHQ,
-                    PotionId = a.PotionId,
-                    PotionHQ = a.PotionHQ,
-                    ManualId = a.ManualId,
-                    SquadronManual = a.SquadronManual,
-                } as T)!;
-            return source;
+                    bool hasFile = CharacterConfigs.HasConfig(cid);
+
+                    ImGui.TableNextRow();
+                    ImGui.TableSetColumnIndex(0);
+                    ImGui.AlignTextToFramePadding();
+                    ImGui.TextUnformatted(CharacterName(cid));
+                    if (!hasFile)
+                    {
+                        ImGui.SameLine();
+                        ImGui.TextDisabled(T("(uses the template on first login)"));
+                    }
+
+                    ImGui.TableNextColumn();
+                    ImGui.AlignTextToFramePadding();
+                    ImGui.TextUnformatted(RuntimeTracker.Format(RuntimeTracker.TotalSeconds(cid)));
+
+                    ImGui.TableNextColumn();
+                    using var id = ImRaii.PushId($"cid_{cid}");
+
+                    if (CtrlButton(T("Copy my settings to this character"),
+                        T("Replaces all settings of this character with a copy of the current character's settings. Its mission statistics are kept."),
+                        active == 0))
+                        CharacterConfigs.CopyCurrentTo(cid);
+
+                    ImGui.SameLine();
+                    if (CtrlButton(T("Use this character's settings"),
+                        T("Replaces all settings of the current character with a copy of this character's settings. Your mission statistics are kept."),
+                        active == 0 || !hasFile))
+                        CharacterConfigs.CopyToCurrent(cid);
+
+                    ImGui.SameLine();
+                    using (ImRaii.Disabled(!ImGui.GetIO().KeyCtrl))
+                    {
+                        if (ImGuiEx.IconButton(FontAwesomeIcon.Trash, "##delete"))
+                        {
+                            CharacterConfigs.Delete(cid);
+                            break;
+                        }
+                    }
+                    if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                        ImGui.SetTooltip(T("Deletes this character's settings file and removes it from the list. It starts from the template again on its next login. Runtime statistics are kept.") + "\n" + T("Hold CTRL and click."));
+                }
+
+                ImGui.EndTable();
+            }
         }
 
         // -------------------------------------------------------------------------
@@ -190,46 +179,26 @@ namespace ICE.Ui.MainUi.Settings
         // -------------------------------------------------------------------------
         // Character actions (repair / materia / retainer / GC turn-in / glamour storage)
         // -------------------------------------------------------------------------
-        private static void ActionSettings(CharacterOverride? ov)
+        private static void ActionSettings()
         {
             ImGuiEx.IconWithText(FontAwesomeIcon.ListUl, T("Character Actions"));
             ImGuiEx.HelpMarker(T("Add, remove and reorder the actions ICE runs for this character. The order decides whether the retainer bell or the off-moon trip comes first, and the order of the stops during one off-moon trip."));
             ImGui.Dummy(new Vector2(0, 5));
 
-            if (ov == null)
-            {
-                C.CharacterActions ??= CharacterAction.DefaultList();
-                CharacterActionList.Draw("Global", C.CharacterActions);
-                return;
-            }
-
-            bool hasOverride = ov.Actions != null;
-            if (ImGui.Checkbox(T("Use a separate action list for this character"), ref hasOverride))
-            {
-                // 开启时从全局列表复制一份作为起点
-                ov.Actions = hasOverride ? (C.CharacterActions ?? CharacterAction.DefaultList()).Select(a => a.Clone()).ToList() : null;
-                C.Save();
-            }
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(T("When off, this character uses the list from the Global tab (shown read-only below)."));
-
-            if (ov.Actions != null)
-                CharacterActionList.Draw($"cid_{ov.GetHashCode()}", ov.Actions);
-            else
-                CharacterActionList.Draw("GlobalReadOnly", C.CharacterActions ?? [], editable: false);
+            C.CharacterActions ??= CharacterAction.DefaultList();
+            CharacterActionList.Draw("CharacterActions", C.CharacterActions);
         }
 
         // -------------------------------------------------------------------------
         // Artisan Settings
         // -------------------------------------------------------------------------
-        private static void ArtisanSettingsV2(CharacterOverride? ov)
+        private static void ArtisanSettingsV2()
         {
-            ImGuiEx.IconWithText(FontAwesomeIcon.Wrench, T("Global Artisan Settings"));
+            ImGuiEx.IconWithText(FontAwesomeIcon.Wrench, T("Artisan Settings"));
             ImGui.Dummy(new Vector2(0, 5));
 
-            // Resolve which artisan objects we're actually editing
-            var craft_Standard = ov?.Artisan_GlobalStandard ?? C.Artisan_GlobalStandard;
-            var craft_Expert = ov?.Artisan_GlobalExpert ?? C.Artisan_GlobalExpert;
+            var craft_Standard = C.Artisan_GlobalStandard;
+            var craft_Expert = C.Artisan_GlobalExpert;
 
             List<ArtisanCraftType> global_StandardModes = new()
             {
@@ -244,27 +213,6 @@ namespace ICE.Ui.MainUi.Settings
                 ArtisanCraftType.Expert,
                 ArtisanCraftType.Raphael,
             };
-
-            // If we're in character mode and the override objects don't exist yet we
-            // show an "Override Artisan settings" master toggle instead of the full table.
-            if (ov != null)
-            {
-                bool hasStandardOverride = ov.Artisan_GlobalStandard != null;
-                bool hasExpertOverride = ov.Artisan_GlobalExpert != null;
-
-                if (ImGui.Checkbox(T("Override Standard Artisan settings") + "##ovStd", ref hasStandardOverride))
-                {
-                    ov.Artisan_GlobalStandard = hasStandardOverride ? CloneRef(C.Artisan_GlobalStandard) : null;
-                    C.Save();
-                }
-                ImGui.SameLine();
-                if (ImGui.Checkbox(T("Override Expert Artisan settings") + "##ovExp", ref hasExpertOverride))
-                {
-                    ov.Artisan_GlobalExpert = hasExpertOverride ? CloneRef(C.Artisan_GlobalExpert) : null;
-                    C.Save();
-                }
-                ImGui.Dummy(new Vector2(0, 3));
-            }
 
             #region Labels
 
@@ -339,9 +287,6 @@ namespace ICE.Ui.MainUi.Settings
 
             #endregion
 
-            // When in character mode and neither override is active, grey out the table
-            bool tableDisabled = ov != null && ov.Artisan_GlobalStandard == null && ov.Artisan_GlobalExpert == null;
-            using (ImRaii.Disabled(tableDisabled))
             {
                 if (ImGui.BeginTable("ArtisanSettings", 3,
                     ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg))
@@ -351,17 +296,7 @@ namespace ICE.Ui.MainUi.Settings
                     ImGui.TableSetupColumn(T("Expert Craft Settings"));
                     ImGui.TableHeadersRow();
 
-                    bool stdDisabled = ov != null && ov.Artisan_GlobalStandard == null;
-                    bool expDisabled = ov != null && ov.Artisan_GlobalExpert == null;
-
-                    void SaveArtisan()
-                    {
-                        if (ov == null)
-                        {
-
-                        }
-                        C.Save();
-                    }
+                    void SaveArtisan() => C.Save();
 
                     #region Solver Row
                     ImGui.TableNextRow();
@@ -370,7 +305,7 @@ namespace ICE.Ui.MainUi.Settings
                     ImGui.Text(T("Solver Type"));
 
                     ImGui.TableNextColumn();
-                    using (ImRaii.Disabled(stdDisabled))
+                    // standard
                     {
                         ImGui.SetNextItemWidth(std_ComboWidth);
                         if (ImGui.BeginCombo("##StandardSolverType", GetSolverLabel(craft_Standard.SolverType)))
@@ -390,7 +325,7 @@ namespace ICE.Ui.MainUi.Settings
                     }
 
                     ImGui.TableNextColumn();
-                    using (ImRaii.Disabled(expDisabled))
+                    // expert
                     {
                         ImGui.SetNextItemWidth(exp_ComboWidth);
                         if (ImGui.BeginCombo("##ExpertSolverType", GetSolverLabel(craft_Expert.SolverType)))
@@ -421,7 +356,7 @@ namespace ICE.Ui.MainUi.Settings
                         ImGui.Text(T("Food"));
 
                         ImGui.TableNextColumn();
-                        using (ImRaii.Disabled(stdDisabled))
+                        // standard
                         {
                             ImGui.SetNextItemWidth(std_ComboWidth);
                             if (ImGui.BeginCombo("##StandardFood", std_FoodLabel))
@@ -456,7 +391,7 @@ namespace ICE.Ui.MainUi.Settings
                         }
 
                         ImGui.TableNextColumn();
-                        using (ImRaii.Disabled(expDisabled))
+                        // expert
                         {
                             ImGui.SetNextItemWidth(exp_ComboWidth);
                             if (ImGui.BeginCombo("##ExpertFood", exp_FoodLabel))
@@ -498,7 +433,7 @@ namespace ICE.Ui.MainUi.Settings
                         ImGui.Text(T("Potions"));
 
                         ImGui.TableNextColumn();
-                        using (ImRaii.Disabled(stdDisabled))
+                        // standard
                         {
                             ImGui.SetNextItemWidth(std_ComboWidth);
                             if (ImGui.BeginCombo("##StandardPotion", std_PotionLabel))
@@ -533,7 +468,7 @@ namespace ICE.Ui.MainUi.Settings
                         }
 
                         ImGui.TableNextColumn();
-                        using (ImRaii.Disabled(expDisabled))
+                        // expert
                         {
                             ImGui.SetNextItemWidth(exp_ComboWidth);
                             if (ImGui.BeginCombo("##ExpertPotion", exp_PotionLabel))
@@ -575,7 +510,7 @@ namespace ICE.Ui.MainUi.Settings
                         ImGui.Text(T("Manual"));
 
                         ImGui.TableNextColumn();
-                        using (ImRaii.Disabled(stdDisabled))
+                        // standard
                         {
                             ImGui.SetNextItemWidth(std_ComboWidth);
                             if (ImGui.BeginCombo("##StandardManual", std_ManualLabel))
@@ -606,7 +541,7 @@ namespace ICE.Ui.MainUi.Settings
                         }
 
                         ImGui.TableNextColumn();
-                        using (ImRaii.Disabled(expDisabled))
+                        // expert
                         {
                             ImGui.SetNextItemWidth(exp_ComboWidth);
                             if (ImGui.BeginCombo("##ExpertManual", exp_ManualLabel))
@@ -644,7 +579,7 @@ namespace ICE.Ui.MainUi.Settings
                         ImGui.Text(T("Squadron Manual"));
 
                         ImGui.TableNextColumn();
-                        using (ImRaii.Disabled(stdDisabled))
+                        // standard
                         {
                             ImGui.SetNextItemWidth(std_ComboWidth);
                             if (ImGui.BeginCombo("##StandardSquadManual", std_SquadLabel))
@@ -675,7 +610,7 @@ namespace ICE.Ui.MainUi.Settings
                         }
 
                         ImGui.TableNextColumn();
-                        using (ImRaii.Disabled(expDisabled))
+                        // expert
                         {
                             ImGui.SetNextItemWidth(exp_ComboWidth);
                             if (ImGui.BeginCombo("##ExpertSquadManual", exp_SquadLabel))
@@ -723,54 +658,17 @@ namespace ICE.Ui.MainUi.Settings
         private static int _mountDisplayOffset = 0;
         private static int _mountItemsPerPage = 10;
 
-        private static unsafe void MountSelection(CharacterOverride? ov)
+        private static unsafe void MountSelection()
         {
             ImGuiEx.IconWithText(FontAwesomeIcon.Feather, T("Mount Settings"));
             ImGui.Dummy(new Vector2(0, 5));
 
-            // Resolve effective values for display
-            uint effectiveMountId = ov?.MountId ?? C.MountId;
-            string effectiveMountName = ov?.MountName ?? C.MountName;
-            bool effectiveMountOutside = C.UseMountOutsideMission;
-            bool effectiveMountInMission = C.UseMountInMission;
-            float effectiveMinMountRange = C.MountRadius;
-            float effectiveDismountRange = C.DismountRadius;
+            if (ImGui.Button(T("Select Mounting Option")))
+                OpenMountPopup();
+            ImGui.SameLine();
+            ImGui.AlignTextToFramePadding();
+            ImGui.Text(T("Mount: {0}", T(C.MountName)));
 
-            // Mount picker button
-            if (ov == null)
-            {
-                if (ImGui.Button(T("Select Mounting Option")))
-                    OpenMountPopup();
-                ImGui.SameLine();
-                ImGui.AlignTextToFramePadding();
-                ImGui.Text(T("Mount: {0}", T(C.MountName)));
-            }
-            else
-            {
-                bool hasMountOverride = ov.MountId.HasValue;
-                if (ImGui.Checkbox("##ovMount", ref hasMountOverride))
-                {
-                    if (hasMountOverride) { ov.MountId = C.MountId; ov.MountName = C.MountName; }
-                    else { ov.MountId = null; ov.MountName = null; }
-                    C.Save();
-                }
-                if (ImGui.IsItemHovered())
-                    ImGui.SetTooltip(hasMountOverride
-                        ? T("Override active — click to inherit from Global")
-                        : T("Click to override mount for this character"));
-                ImGui.SameLine();
-
-                using (ImRaii.Disabled(!hasMountOverride))
-                {
-                    if (ImGui.Button(T("Select Mounting Option") + "##charMount"))
-                        OpenMountPopup();
-                    ImGui.SameLine();
-                    ImGui.AlignTextToFramePadding();
-                    ImGui.Text(T("Mount: {0}", T(effectiveMountName)));
-                }
-            }
-
-            // Shared popup — writes to ov if present, else to C directly
             if (ImGui.BeginPopup("Mount Options"))
             {
                 ImGui.InputText(T("Search"), ref _mountSearchText, 100);
@@ -788,10 +686,8 @@ namespace ICE.Ui.MainUi.Settings
                 {
                     if (ImGui.Selectable($"{mount.Value}##{mount.Key}"))
                     {
-                        if (ov != null && ov.MountId.HasValue)
-                        { ov.MountId = mount.Key; ov.MountName = mount.Value; }
-                        else if (ov == null)
-                        { C.MountId = mount.Key; C.MountName = mount.Value; }
+                        C.MountId = mount.Key;
+                        C.MountName = mount.Value;
                         C.Save();
                         ImGui.CloseCurrentPopup();
                     }
@@ -809,72 +705,27 @@ namespace ICE.Ui.MainUi.Settings
                 ImGui.EndPopup();
             }
 
-            // Bool / float fields
-            if (ov == null)
-            {
-                bool mountOutside = C.UseMountOutsideMission;
-                if (ImGui.Checkbox(T("Use mount outside mission"), ref mountOutside))
-                { C.UseMountOutsideMission = mountOutside; C.Save(); }
+            bool mountOutside = C.UseMountOutsideMission;
+            if (ImGui.Checkbox(T("Use mount outside mission"), ref mountOutside))
+            { C.UseMountOutsideMission = mountOutside; C.Save(); }
 
-                bool mountInMission = C.UseMountInMission;
-                if (ImGui.Checkbox(T("Use mount in mission"), ref mountInMission))
-                { C.UseMountInMission = mountInMission; C.Save(); }
+            bool mountInMission = C.UseMountInMission;
+            if (ImGui.Checkbox(T("Use mount in mission"), ref mountInMission))
+            { C.UseMountInMission = mountInMission; C.Save(); }
 
-                float minRange = C.MountRadius;
-                ImGui.SetNextItemWidth(100);
-                if (ImGui.DragFloat(T("Minimum Mounting Range"), ref minRange, 1))
-                { C.MountRadius = minRange; C.Save(); }
-                ImGui.SameLine();
-                ImGui.Checkbox(T("Visualize radius"), ref _visualizeRadius);
+            float minRange = C.MountRadius;
+            ImGui.SetNextItemWidth(100);
+            if (ImGui.DragFloat(T("Minimum Mounting Range"), ref minRange, 1))
+            { C.MountRadius = minRange; C.Save(); }
+            ImGui.SameLine();
+            ImGui.Checkbox(T("Visualize radius"), ref _visualizeRadius);
 
-                float dismount = C.DismountRadius;
-                ImGui.SetNextItemWidth(100);
-                if (ImGui.DragFloat(T("Dismount Target Range"), ref dismount, 1))
-                { C.DismountRadius = dismount; C.Save(); }
-                ImGui.SameLine();
-                ImGui.Checkbox(T("Visualize Dismount Radius"), ref _visualizeDismountRadius);
-            }
-            else
-            {
-                // These four are global-only — always read/write C regardless of character tab.
-                // Show them as editable but with a tooltip clarifying they affect all characters.
-                bool mountOutside = C.UseMountOutsideMission;
-                if (ImGui.Checkbox(T("Use mount outside mission") + "##global", ref mountOutside))
-                { 
-                    C.UseMountOutsideMission = mountOutside; 
-                    C.Save(); 
-                }
-                if (ImGui.IsItemHovered()) ImGui.SetTooltip(T("Global setting — applies to all characters."));
-
-                bool mountInMission = C.UseMountInMission;
-                if (ImGui.Checkbox(T("Use mount in mission") + "##global", ref mountInMission))
-                { C.UseMountInMission = mountInMission; C.Save(); }
-                if (ImGui.IsItemHovered()) ImGui.SetTooltip(T("Global setting — applies to all characters."));
-
-                float minRange = C.MountRadius;
-                ImGui.SetNextItemWidth(100);
-                if (ImGui.DragFloat(T("Minimum Mounting Range") + "##global", ref minRange, 1))
-                { 
-                    C.MountRadius = minRange; 
-                    C.Save(); 
-                }
-                if (ImGui.IsItemHovered()) 
-                    ImGui.SetTooltip(T("Global setting — applies to all characters."));
-                ImGui.SameLine();
-                ImGui.Checkbox(T("Visualize radius"), ref _visualizeRadius);
-
-                float dismount = C.DismountRadius;
-                ImGui.SetNextItemWidth(100);
-                if (ImGui.DragFloat(T("Dismount Target Range") + "##global", ref dismount, 1))
-                { 
-                    C.DismountRadius = dismount; 
-                    C.Save(); 
-                }
-                if (ImGui.IsItemHovered()) 
-                    ImGui.SetTooltip(T("Global setting — applies to all characters."));
-                ImGui.SameLine();
-                ImGui.Checkbox(T("Visualize Dismount Radius"), ref _visualizeDismountRadius);
-            }
+            float dismount = C.DismountRadius;
+            ImGui.SetNextItemWidth(100);
+            if (ImGui.DragFloat(T("Dismount Target Range"), ref dismount, 1))
+            { C.DismountRadius = dismount; C.Save(); }
+            ImGui.SameLine();
+            ImGui.Checkbox(T("Visualize Dismount Radius"), ref _visualizeDismountRadius);
 
             // Pictomancy visualisation (always uses resolved values)
             using (var drawList = PctService.Draw())
@@ -910,40 +761,13 @@ namespace ICE.Ui.MainUi.Settings
         // -------------------------------------------------------------------------
         // Personal return spot (where crafter missions go back to)
         // -------------------------------------------------------------------------
-        private static void PersonalReturnSpot(ulong cid, CharacterOverride? ov)
+        private static void PersonalReturnSpot()
         {
             ImGuiEx.IconWithText(FontAwesomeIcon.MapPin, T("Crafting Return Spot"));
             ImGui.Dummy(new(0, 5));
 
-            if (ov == null)
-            {
-                DrawReturnSpot("global", C.PersonalReturnSpot, v => C.PersonalReturnSpot = v, C.CrafterLocations,
-                    Player.Available ? null : T("Only the currently logged-in character can set its location"));
-                return;
-            }
-
-            bool hasOverride = ov.CrafterLocations != null;
-            if (ImGui.Checkbox("##ovReturnSpot", ref hasOverride))
-            {
-                if (hasOverride) { ov.PersonalReturnSpot = C.PersonalReturnSpot; ov.CrafterLocations = new(C.CrafterLocations); }
-                else { ov.PersonalReturnSpot = null; ov.CrafterLocations = null; }
-                C.Save();
-            }
-            if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(hasOverride
-                    ? T("Override active — click to inherit from Global")
-                    : T("Click to override this setting for this character"));
-
-            ImGui.SameLine();
-            bool isCurrent = Player.Available && (ulong)Player.CID == cid;
-            using (ImRaii.Disabled(!hasOverride))
-            {
-                DrawReturnSpot($"cid_{cid}",
-                    hasOverride ? ov.PersonalReturnSpot ?? false : C.PersonalReturnSpot,
-                    v => { if (ov.CrafterLocations != null) ov.PersonalReturnSpot = v; },
-                    ov.CrafterLocations ?? C.CrafterLocations,
-                    isCurrent ? null : T("Only the currently logged-in character can set its location"));
-            }
+            DrawReturnSpot("cfg", C.PersonalReturnSpot, v => C.PersonalReturnSpot = v, C.CrafterLocations,
+                CharacterConfigs.ActiveCid != 0 && Player.Available ? null : T("Only the currently logged-in character can set its location"));
         }
 
         private static void DrawReturnSpot(string id, bool enabled, Action<bool> setEnabled, Dictionary<uint, Vector3> locations, string? setDisabledReason)
@@ -978,89 +802,40 @@ namespace ICE.Ui.MainUi.Settings
         // -------------------------------------------------------------------------
         // Relic Job Swap
         // -------------------------------------------------------------------------
-        private static void RelicJobSwap(CharacterOverride? ov)
+        private static void RelicJobSwap()
         {
             ImGuiEx.IconWithText(FontAwesomeIcon.Toolbox, T("Class Swap"));
             ImGui.Dummy(new(0, 5));
-            if (ov == null)
-            {
-                bool swapJobs = C.Relic_SwapJob;
-                if (ImGui.Checkbox(T("Swap jobs when turning in relic"), ref swapJobs))
-                { 
-                    C.Relic_SwapJob = swapJobs; 
-                    C.Save(); 
-                }
-
-                string currentJobName = T(BattleJobs.FirstOrDefault(x => x.Value == C.Relic_BattleJob).Key ?? "None");
-                ImGui.SetNextItemWidth(200);
-                if (ImGui.BeginCombo(T("Battle Job") + "##relicJob", currentJobName))
-                {
-                    foreach (var (jobName, jobId) in BattleJobs)
-                    {
-                        bool sel = C.Relic_BattleJob == jobId;
-                        if (ImGui.Selectable(T(jobName), sel))
-                        { 
-                            C.Relic_BattleJob = jobId; 
-                            C.Save(); 
-                        }
-                        if (sel) 
-                            ImGui.SetItemDefaultFocus();
-                    }
-                    ImGui.EndCombo();
-                }
-
-                bool useStylist = C.Relic_Stylist;
-                if (ImGui.Checkbox(T("Use Gearsetter to re-equip recommended gear"), ref useStylist))
-                {
-                    C.Relic_Stylist = useStylist;
-                    C.Save();
-                }
+            bool swapJobs = C.Relic_SwapJob;
+            if (ImGui.Checkbox(T("Swap jobs when turning in relic"), ref swapJobs))
+            { 
+                C.Relic_SwapJob = swapJobs; 
+                C.Save(); 
             }
-            else
+
+            string currentJobName = T(BattleJobs.FirstOrDefault(x => x.Value == C.Relic_BattleJob).Key ?? "None");
+            ImGui.SetNextItemWidth(200);
+            if (ImGui.BeginCombo(T("Battle Job") + "##relicJob", currentJobName))
             {
-                OverrideField("Relic_SwapJob", C.Relic_SwapJob, ov.Relic_SwapJob,
-                    v => ov.Relic_SwapJob = v,
-                    current => {
-                        bool v = current;
-                        if (ImGui.Checkbox(T("Swap jobs when turning in relic"), ref v) && ov.Relic_SwapJob.HasValue)
-                        { 
-                            ov.Relic_SwapJob = v; 
-                            C.Save(); 
-                        }
-                    });
+                foreach (var (jobName, jobId) in BattleJobs)
+                {
+                    bool sel = C.Relic_BattleJob == jobId;
+                    if (ImGui.Selectable(T(jobName), sel))
+                    { 
+                        C.Relic_BattleJob = jobId; 
+                        C.Save(); 
+                    }
+                    if (sel) 
+                        ImGui.SetItemDefaultFocus();
+                }
+                ImGui.EndCombo();
+            }
 
-                OverrideField("Relic_BattleJob", C.Relic_BattleJob, ov.Relic_BattleJob,
-                    v => ov.Relic_BattleJob = v,
-                    current => {
-                        string currentJobName = T(BattleJobs.FirstOrDefault(x => x.Value == current).Key ?? "None");
-                        ImGui.SetNextItemWidth(200);
-                        if (ImGui.BeginCombo(T("Battle Job") + "##relicJobOv", currentJobName))
-                        {
-                            foreach (var (jobName, jobId) in BattleJobs)
-                            {
-                                bool sel = current == jobId;
-                                if (ImGui.Selectable(T(jobName), sel) && ov.Relic_BattleJob.HasValue)
-                                { 
-                                    ov.Relic_BattleJob = jobId; 
-                                    C.Save(); 
-                                }
-                                if (sel) ImGui.SetItemDefaultFocus();
-                            }
-                            ImGui.EndCombo();
-                        }
-                    });
-
-                OverrideField("Relic_Stylist", C.Relic_Stylist, ov.Relic_Stylist,
-                    v => ov.Relic_Stylist = v,
-                    current =>
-                    {
-                        bool v = current;
-                        if (ImGui.Checkbox(T("Use Gearsetter to re-equip recommended gear"), ref v) && ov.Relic_Stylist.HasValue)
-                        {
-                            ov.Relic_Stylist = v;
-                            C.Save();
-                        }
-                    });
+            bool useStylist = C.Relic_Stylist;
+            if (ImGui.Checkbox(T("Use Gearsetter to re-equip recommended gear"), ref useStylist))
+            {
+                C.Relic_Stylist = useStylist;
+                C.Save();
             }
         }
 
@@ -1083,3 +858,4 @@ namespace ICE.Ui.MainUi.Settings
         };
     }
 }
+

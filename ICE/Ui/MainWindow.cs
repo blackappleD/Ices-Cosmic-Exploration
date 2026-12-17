@@ -113,7 +113,7 @@ namespace ICE.Ui
 
         private static void MainBody()
         {
-            var selectedWindow = C.SelectedTab;
+            var selectedWindow = G.SelectedTab;
 
             if (SelectedView.TryGetValue(selectedWindow, out var drawAction))
             {
