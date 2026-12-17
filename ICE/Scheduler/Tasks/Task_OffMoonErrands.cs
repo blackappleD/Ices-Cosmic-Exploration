@@ -1,4 +1,4 @@
-using Dalamud.Game.ClientState.Conditions;
+﻿using Dalamud.Game.ClientState.Conditions;
 using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.Game.ClientState.Objects.Types;
 using ECommons.ExcelServices.Sheets;
@@ -1123,7 +1123,7 @@ namespace ICE.Scheduler.Tasks
             // 奥克塞西亚：兔洞大水晶（以太之光）可直接传送。
             // 其他星球：大水晶只有前往奥克塞西亚的选项，必须改走兔洞内的驾行威。
             // 交互流程：交互驾行威 → SelectString「移动到探索场景 / 对话 / 取消」
-            //           → WKSPlanetSelect「选择目的地」→ FireCallback 选目标星球行。
+            //           → WKSPlanetSelect「选择目的地」→ FireCallback(11, 星球序号, 1) 直接移动。
             if (_originMoon == CosmicMoonRegistry.Auxesia.TerritoryId)
             {
                 var aetheryte = BestwayAetheryte;
@@ -1139,97 +1139,13 @@ namespace ICE.Scheduler.Tasks
             }
             else
             {
-                // 步骤2：WKSPlanetSelect「选择目的地」弹窗 —— 切换到目标星球后点移动
-                // 界面为轮播式，默认选中奥克塞西亚（ExpeditionTabIndex=3，位于最右侧）。
-                // callback: 0=确认（移动），2=向左翻，3=向右翻（待实测；翻页用 false 避免关闭界面）。
-                // 确认（移动）仍用 true 触发传送。
+                // 步骤2：WKSPlanetSelect「选择目的地」弹窗 —— 直接按目标星球的列表序号发「移动」回调。
+                // 回调格式来自客户端反编译（AddonWKSPlanetSelect.ReceiveEvent → 移动按钮处理函数）：
+                //   FireCallback(Int 11, UInt 星球序号, UInt 1)
+                // 左右翻页只是界面内动画，不发回调，所以不需要先把目标转到中间。
                 if (GenericHelpers.TryGetAddonByName<AtkUnitBase>("WKSPlanetSelect", out var planetSelect) && GenericHelpers.IsAddonReady(planetSelect))
                 {
-                    var moon = CosmicMoonRegistry.ByTerritoryId[_originMoon];
-
-                    // 收集所有已知星球名（英文 DisplayName + 本地化 PlaceName，兼容国服/国际服）
-                    var allMoonNames = CosmicMoonRegistry.All.Select(m => m.DisplayName).ToList();
-                    foreach (var m2 in CosmicMoonRegistry.All)
-                    {
-                        if (Svc.Data.GetExcelSheet<TerritoryType>().TryGetRow(m2.TerritoryId, out var territory2))
-                        {
-                            var pn = territory2.PlaceName.Value.Name.GetText().Trim();
-                            if (pn.Length > 0 && !allMoonNames.Contains(pn)) allMoonNames.Add(pn);
-                        }
-                    }
-
-                    // 从 AtkValues[0] 尝试读当前选中星球的索引（WKS 界面通常在此存选中项）
-                    int currentAtkIndex = planetSelect->AtkValuesCount > 0 ? planetSelect->AtkValues[0].Int : -1;
-
-                    // 遍历平铺节点表，找到内容包含已知星球名的第一个 TextNode
-                    int nodeCount = planetSelect->UldManager.NodeListCount;
-                    string currentName = "";
-                    for (int ni = 0; ni < nodeCount; ni++)
-                    {
-                        var n = planetSelect->UldManager.NodeList[ni];
-                        if (n == null || n->Type != NodeType.Text) continue;
-                        var tn = n->GetAsAtkTextNode();
-                        if (tn == null) continue;
-                        var txt = tn->NodeText.ToString().Trim();
-                        if (txt.Length == 0) continue;
-                        if (allMoonNames.Any(mn => txt.Contains(mn, StringComparison.OrdinalIgnoreCase)))
-                        {
-                            currentName = txt;
-                            break;
-                        }
-                    }
-
-                    // 诊断日志（每10s）：打出当前 AtkValues[0..7] 和所有文本节点，帮助确认 callback 和节点结构
-                    if (EzThrottler.Throttle("Errands_PlanetSelectDiag", 10000))
-                    {
-                        var textDump = new System.Text.StringBuilder();
-                        for (int ni = 0; ni < nodeCount; ni++)
-                        {
-                            var n = planetSelect->UldManager.NodeList[ni];
-                            if (n == null) continue;
-                            if (n->Type == NodeType.Text)
-                            {
-                                var tn = n->GetAsAtkTextNode();
-                                var txt = tn != null ? tn->NodeText.ToString().Trim() : "";
-                                textDump.Append($"[{ni}:Id={n->NodeId}='{txt}'] ");
-                            }
-                        }
-                        int atkMax = Math.Min(8, (int)planetSelect->AtkValuesCount);
-                        var atkDump = string.Join(",", Enumerable.Range(0, atkMax).Select(i => $"[{i}]={planetSelect->AtkValues[i].Int}(t={planetSelect->AtkValues[i].Type})"));
-                        IceLogging.Info($"WKSPlanetSelect diag: name='{currentName}' atkValues[0]={currentAtkIndex} | {atkDump} | textNodes:{textDump}", tag);
-                    }
-
-                    // 检查当前显示的是不是目标星球
-                    var targetTexts = MoonOptionTexts();
-                    bool onTarget = currentName.Length > 0
-                                    && (targetTexts.Any(t => currentName.Contains(t, StringComparison.OrdinalIgnoreCase))
-                                        || currentName.Contains(moon.DisplayName, StringComparison.OrdinalIgnoreCase));
-
-                    if (onTarget)
-                    {
-                        // 当前就是目标星球，点移动（true = 确认并传送）
-                        if (EzThrottler.Throttle("Errands_PlanetSelect", 1000))
-                        {
-                            IceLogging.Info($"WKSPlanetSelect: on target '{currentName}', clicking 移动 → {moon.DisplayName}", tag);
-                            GenericHandlers.FireCallback("WKSPlanetSelect", true, 0);
-                        }
-                    }
-                    else
-                    {
-                        // 根据 ExpeditionTabIndex 决定翻页方向：目标在左侧（index 更小）就向左翻（2），否则向右（3）。
-                        // 读不到 currentName 时回退 AtkValues[0]；再读不到就假设当前是奥克塞西亚（tabIndex=3）。
-                        int targetTabIdx = moon.ExpeditionTabIndex;
-                        int currentTabIdx = currentAtkIndex >= 0 ? currentAtkIndex
-                                            : (int)CosmicMoonRegistry.Auxesia.ExpeditionTabIndex;
-                        int scrollCb = targetTabIdx < currentTabIdx ? 2 : 3;
-
-                        // 翻页用 false，不关闭界面
-                        if (EzThrottler.Throttle("Errands_PlanetSelectScroll", 800))
-                        {
-                            IceLogging.Info($"WKSPlanetSelect: name='{currentName}'(atkIdx={currentAtkIndex}) → cb={scrollCb} to find {moon.DisplayName}(tabIdx={targetTabIdx})", tag);
-                            GenericHandlers.FireCallback("WKSPlanetSelect", false, scrollCb);
-                        }
-                    }
+                    HandlePlanetSelect(planetSelect, tag);
                     return false;
                 }
 
@@ -1256,6 +1172,76 @@ namespace ICE.Scheduler.Tasks
                 }
             }
             return false;
+        }
+
+        /// <summary>
+        /// WKSPlanetSelect 的 AtkValues 布局（客户端反编译所得，最多 5 个星球）：
+        /// [0]=星球数量 n，[1+i]/[6+i]=图标，[11+i]=说明文本，[16+i]=星球名，
+        /// [21]=移动按钮样式位掩码，[22]=不可前往位掩码（点移动会报错），[23]=默认选中序号。
+        /// </summary>
+        private static void HandlePlanetSelect(AtkUnitBase* addon, string tag)
+        {
+            var moon = CosmicMoonRegistry.ByTerritoryId[_originMoon];
+            var values = addon->AtkValues;
+            int valueCount = addon->AtkValuesCount;
+            if (values == null || valueCount < 24)
+            {
+                if (EzThrottler.Throttle("Errands_PlanetSelectShort", 5000))
+                    IceLogging.Warning($"WKSPlanetSelect: unexpected AtkValues count {valueCount}, waiting", tag);
+                return;
+            }
+
+            int count = Math.Clamp(values[0].Int, 0, 5);
+            var targetNames = new List<string> { moon.DisplayName };
+            if (Svc.Data.GetExcelSheet<TerritoryType>().TryGetRow(_originMoon, out var territory))
+            {
+                var placeName = territory.PlaceName.Value.Name.GetText().Trim();
+                if (placeName.Length > 0)
+                    targetNames.Add(placeName);
+            }
+
+            var names = new string[count];
+            int targetIdx = -1;
+            for (int i = 0; i < count; i++)
+            {
+                names[i] = ReadAtkString(values[16 + i]);
+                if (targetIdx < 0 && names[i].Length > 0
+                    && targetNames.Any(t => names[i].Contains(t, StringComparison.OrdinalIgnoreCase) || t.Contains(names[i], StringComparison.OrdinalIgnoreCase)))
+                    targetIdx = i;
+            }
+
+            if (targetIdx < 0)
+            {
+                if (EzThrottler.Throttle("Errands_PlanetSelectMissing", 5000))
+                    IceLogging.Warning($"WKSPlanetSelect: {moon.DisplayName} ({string.Join(" / ", targetNames)}) not found in [{string.Join(" | ", names)}]", tag);
+                return;
+            }
+
+            uint lockedMask = values[22].UInt;
+            if ((lockedMask & (1u << targetIdx)) != 0)
+            {
+                if (EzThrottler.Throttle("Errands_PlanetSelectLocked", 5000))
+                    IceLogging.Warning($"WKSPlanetSelect: {names[targetIdx]} (index {targetIdx}) is not available (mask 0x{lockedMask:X})", tag);
+                return;
+            }
+
+            if (EzThrottler.Throttle("Errands_PlanetSelect", 2000))
+            {
+                IceLogging.Info($"WKSPlanetSelect: moving to {names[targetIdx]} (index {targetIdx}) for {moon.DisplayName}", tag);
+                PluginLog.Information($"{tag} WKSPlanetSelect: moving to {names[targetIdx]} (index {targetIdx}) of [{string.Join(" | ", names)}]");
+                ECommons.Automation.Callback.Fire(addon, true, 11, (uint)targetIdx, 1u);
+            }
+        }
+
+        private static string ReadAtkString(AtkValue value)
+        {
+            if (value.Type is not (AtkValueType.String
+                or AtkValueType.ManagedString
+                or AtkValueType.String8))
+                return "";
+            if (value.String.Value == null)
+                return "";
+            return Dalamud.Memory.MemoryHelper.ReadSeStringNullTerminated((nint)value.String.Value).TextValue.Trim();
         }
 
         /// <summary>
