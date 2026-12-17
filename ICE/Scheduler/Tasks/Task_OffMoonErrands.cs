@@ -30,6 +30,13 @@ namespace ICE.Scheduler.Tasks
     {
         private const uint BestwayBurrowAetheryte = 175;
         private const string MoonTravelSheet = "transport/AetheryteBestwaysBurrow";
+        // WKSWarp 表里每行对应一个星球的兔洞入口航行威 EObj DataID：
+        // row 1 (Sinus, ExpeditionTabIndex 0) = 2015123
+        // row 2 (Phaenna, ExpeditionTabIndex 1) = 2015124
+        // row 3 (Oizys,   ExpeditionTabIndex 2) = 2015125
+        // row 4 (Auxesia,  ExpeditionTabIndex 3) = 2015126
+        // DataID = WKSWarpBaseDataId + ExpeditionTabIndex + 1
+        private const uint WKSWarpBaseDataId = 2015122;
 
         private const uint DresserEventId = 721347;
         private const uint ArmoireEventId = 720978;
@@ -1023,6 +1030,16 @@ namespace ICE.Scheduler.Tasks
         private static IGameObject? BestwayAetheryte
             => Svc.Objects.FirstOrDefault(o => o.ObjectKind == ObjectKind.Aetheryte && o.BaseId == BestwayBurrowAetheryte);
 
+        /// <summary>
+        /// 兔洞内对应 _originMoon 的入口航行威（银河威号）EObj DataID。
+        /// 奥克塞西亚（ExpeditionTabIndex 3）对应 DataID 2015126；其他星球同理。
+        /// </summary>
+        private static uint BurrowWarpDataId
+            => WKSWarpBaseDataId + (uint)CosmicMoonRegistry.ByTerritoryId[_originMoon].ExpeditionTabIndex + 1;
+
+        private static IGameObject? BurrowWarpNpc
+            => Svc.Objects.OrderBy(Player.DistanceTo).FirstOrDefault(o => o.BaseId == BurrowWarpDataId);
+
         private static bool? TeleportToBestwayBurrow()
         {
             if (Territory == _originMoon)
@@ -1090,22 +1107,46 @@ namespace ICE.Scheduler.Tasks
                 return false;
             }
 
-            var aetheryte = BestwayAetheryte;
-            if (aetheryte == null)
-                return false;
-
-            if (Approach(aetheryte.Position, AetheryteRange) && !GenericHelpers.IsOccupied() && EzThrottler.Throttle("Errands_AetheryteInteract", 3000))
+            // 奥克塞西亚：兔洞大水晶（以太之光）可直接传送。
+            // 其他星球：大水晶只有前往奥克塞西亚的选项，必须改走兔洞内对应星球的入口航行威（银河威号）。
+            if (_originMoon == CosmicMoonRegistry.Auxesia.TerritoryId)
             {
-                IceLogging.Info("Interacting with the Bestway Burrow aetheryte", tag);
-                Svc.Targets.Target = aetheryte;
-                Utils.InteractWithObject(aetheryte);
+                var aetheryte = BestwayAetheryte;
+                if (aetheryte == null)
+                    return false;
+
+                if (Approach(aetheryte.Position, AetheryteRange) && !GenericHelpers.IsOccupied() && EzThrottler.Throttle("Errands_AetheryteInteract", 3000))
+                {
+                    IceLogging.Info("Interacting with the Bestway Burrow aetheryte", tag);
+                    Svc.Targets.Target = aetheryte;
+                    Utils.InteractWithObject(aetheryte);
+                }
+            }
+            else
+            {
+                var warpNpc = BurrowWarpNpc;
+                if (warpNpc == null)
+                {
+                    if (EzThrottler.Throttle("Errands_WarpNpcMissing", 5000))
+                        IceLogging.Warning($"Waiting for burrow warp NPC (DataID {BurrowWarpDataId}) to appear for {CosmicMoonRegistry.ByTerritoryId[_originMoon].DisplayName}", tag);
+                    return false;
+                }
+
+                if (Approach(warpNpc.Position, AetheryteRange) && !GenericHelpers.IsOccupied() && EzThrottler.Throttle("Errands_WarpNpcInteract", 3000))
+                {
+                    IceLogging.Info($"Interacting with burrow warp NPC (DataID {BurrowWarpDataId}) to return to {CosmicMoonRegistry.ByTerritoryId[_originMoon].DisplayName}", tag);
+                    Svc.Targets.Target = warpNpc;
+                    Utils.InteractWithObject(warpNpc);
+                }
             }
             return false;
         }
 
         /// <summary>
-        /// 以太之光菜单中前往该星球的选项文本：transport/AetheryteBestwaysBurrow 第 1~4 行依次为
-        /// 憧憬湾 / 法恩娜 / 俄匊斯 / 奥克塞西亚（与 ExpeditionTabIndex + 1 一致），并以星球地名兜底。
+        /// SelectString 菜单中前往目标星球的选项候选文本。
+        /// 奥克塞西亚时用于兔洞以太之光菜单（transport/AetheryteBestwaysBurrow 行 4）；
+        /// 其他星球时用于兔洞入口航行威（银河威号）的 SelectString 菜单，选项含各星球地名。
+        /// 两种情况均以 TerritoryType PlaceName 兜底。
         /// </summary>
         private static List<string> MoonOptionTexts()
         {
