@@ -1070,8 +1070,24 @@ namespace ICE.Scheduler.Tasks
 
             if (GenericHelpers.TryGetAddonMaster<SelectString>("SelectString", out var select) && select.IsAddonReady)
             {
-                var options = MoonOptionTexts();
                 var entries = select.Entries;
+
+                // 非奥克塞西亚：驾行威弹出「移动到探索场景 / 对话 / 取消」时，直接选第0项
+                if (_originMoon != CosmicMoonRegistry.Auxesia.TerritoryId)
+                {
+                    int moveIdx = Array.FindIndex(entries, e => e.Text.Trim().Contains("移动到探索场景", StringComparison.OrdinalIgnoreCase));
+                    if (moveIdx >= 0)
+                    {
+                        if (EzThrottler.Throttle("Errands_WarpNpcMoveMenu", 1000))
+                        {
+                            IceLogging.Info($"SelectString (驾行威): selecting entry {moveIdx} ({entries[moveIdx].Text.Trim()}) to travel to {CosmicMoonRegistry.ByTerritoryId[_originMoon].DisplayName}", tag);
+                            entries[moveIdx].Select();
+                        }
+                        return false;
+                    }
+                }
+
+                var options = MoonOptionTexts();
                 int index = Array.FindIndex(entries, e => options.Any(o => e.Text.Trim().Contains(o, StringComparison.OrdinalIgnoreCase)));
                 if (index < 0)
                 {
@@ -1106,8 +1122,8 @@ namespace ICE.Scheduler.Tasks
 
             // 奥克塞西亚：兔洞大水晶（以太之光）可直接传送。
             // 其他星球：大水晶只有前往奥克塞西亚的选项，必须改走兔洞内的驾行威。
-            // 交互流程：SelectIconString「要做什么？」→ 选第0项「移动到探索场景」
-            //           → WKSPlanetSelect「选择目的地」→ FireCallback 选目标星球。
+            // 交互流程：交互驾行威 → SelectString「移动到探索场景 / 对话 / 取消」
+            //           → WKSPlanetSelect「选择目的地」→ FireCallback 选目标星球行。
             if (_originMoon == CosmicMoonRegistry.Auxesia.TerritoryId)
             {
                 var aetheryte = BestwayAetheryte;
@@ -1152,17 +1168,8 @@ namespace ICE.Scheduler.Tasks
                     return false;
                 }
 
-                // 步骤1：SelectIconString「要做什么？」—— 选第0项「移动到探索场景」
-                if (GenericHelpers.TryGetAddonMaster<SelectIconString>("SelectIconString", out var iconMenu) && iconMenu.IsAddonReady)
-                {
-                    if (iconMenu.Entries.Length > 0 && EzThrottler.Throttle("Errands_WarpNpcMenu", 1000))
-                    {
-                        IceLogging.Info($"SelectIconString: selecting entry 0 ({iconMenu.Entries[0].Text}) to travel to {CosmicMoonRegistry.ByTerritoryId[_originMoon].DisplayName}", tag);
-                        iconMenu.Entries[0].Select();
-                    }
-                    return false;
-                }
-
+                // 步骤1：走到驾行威并交互 → 触发 SelectString「移动到探索场景 / 对话 / 取消」
+                // SelectString 分支在函数更上面统一处理，这里只负责到达 & 交互
                 var warpNpc = BurrowWarpNpc;
                 if (warpNpc == null)
                 {
