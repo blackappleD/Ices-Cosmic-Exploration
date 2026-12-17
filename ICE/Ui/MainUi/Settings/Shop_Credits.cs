@@ -5,6 +5,7 @@ using Dalamud.Utility;
 using Lumina.Excel.Sheets;
 using System.Collections.Generic;
 using static ICE.ConfigFiles.Config;
+using ICE.Utilities.ImGuiTools;
 using static ICE.Localization.L10n;
 
 namespace ICE.Ui.MainUi.Settings
@@ -54,14 +55,14 @@ namespace ICE.Ui.MainUi.Settings
             int CosmoKeepAmount = C.CosmoKeepAmount;
 
             ImGui.SetNextItemWidth(150);
-            if (ImGui.SliderInt(T("Go buy items when you reach"), ref buyAtAmount, 0, 30000))
+            if (ImGui_Ice.SliderIntEditable(T("Go buy items when you reach"), ref buyAtAmount, 0, 30000))
             {
                 C.CosmoBuyAtAmount = buyAtAmount;
                 C.SaveDebounced();
             }
 
             ImGui.SetNextItemWidth(150);
-            if (ImGui.SliderInt(T("Keep this much Cosmocredits"), ref CosmoKeepAmount, 0, buyAtAmount))
+            if (ImGui_Ice.SliderIntEditable(T("Keep this much Cosmocredits"), ref CosmoKeepAmount, 0, buyAtAmount))
             {
                 C.CosmoKeepAmount = CosmoKeepAmount;
                 C.SaveDebounced();

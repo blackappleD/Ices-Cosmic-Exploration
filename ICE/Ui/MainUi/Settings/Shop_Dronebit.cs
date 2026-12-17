@@ -33,7 +33,7 @@ if (ImGui.Checkbox(T("Buy Drones"), ref buyDrones))
 
             int drone_buyAtAmount = C.Cosmodrone_BuyAt;
             ImGui.SetNextItemWidth(200);
-if (ImGui.SliderInt(T("Buy At Amount"), ref drone_buyAtAmount, 200, 5000))
+if (ImGui_Ice.SliderIntEditable(T("Buy At Amount"), ref drone_buyAtAmount, 200, 5000))
             {
                 drone_buyAtAmount = (int)Math.Round(drone_buyAtAmount / 200.0) * 200;
                 C.Cosmodrone_BuyAt = drone_buyAtAmount;

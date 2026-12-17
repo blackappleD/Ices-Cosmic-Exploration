@@ -3,6 +3,7 @@ using ECommons.GameHelpers;
 using ICE.Utilities.Cosmic_Helper;
 using Lumina.Excel.Sheets;
 using static ICE.ConfigFiles.Config;
+using ICE.Utilities.ImGuiTools;
 using static ICE.Localization.L10n;
 
 namespace ICE.Ui.MainUi.Settings
@@ -23,7 +24,7 @@ if (ImGui.Checkbox(T("Enable Auto Gamba"), ref gambaEnabled))
             }
             ImGuiEx.HelpMarker(T("If you want to let it auto select the wheels and gamba, enable this. If you want to not auto run when you're running the gamble wheel, disable this."));
             ImGui.SetNextItemWidth(150);
-if (ImGui.SliderInt(T("Mininum credits to keep"), ref gambaCreditsMinimum, 0, 10000))
+if (ImGui_Ice.SliderIntEditable(T("Mininum credits to keep"), ref gambaCreditsMinimum, 0, 10000))
             {
                 C.GambaCreditsMinimum = gambaCreditsMinimum;
                 C.SaveDebounced();
@@ -37,7 +38,7 @@ if (ImGui.Checkbox(T("Gamble Between Runs"), ref gambaBetween))
             ImGui.SameLine();
             GambaSlider();
             ImGui.SetNextItemWidth(150);
-if (ImGui.SliderInt(T("Gamba Delay"), ref gambaDelay, 50, 2000))
+if (ImGui_Ice.SliderIntEditable(T("Gamba Delay"), ref gambaDelay, 50, 2000))
             {
                 C.GambaDelay = gambaDelay;
                 C.SaveDebounced();
@@ -102,7 +103,7 @@ if (ImGui.Checkbox(T("Enable Auto Gamba Wheel"), ref gambaEnabled))
             }
             ImGuiEx.HelpMarker(T("If you want to let it auto select the wheels and gamba, enable this. If you want to not auto run when you're running the gamble wheel, disable this."));
             ImGui.SetNextItemWidth(150);
-if (ImGui.SliderInt(T("Mininum credits to keep"), ref gambaCreditsMinimum, 0, 10000))
+if (ImGui_Ice.SliderIntEditable(T("Mininum credits to keep"), ref gambaCreditsMinimum, 0, 10000))
             {
                 C.GambaCreditsMinimum = gambaCreditsMinimum;
                 C.SaveDebounced();
@@ -115,7 +116,7 @@ if (ImGui.Checkbox(T("Gamble Between Runs"), ref gambaBetween))
             }
             GambaSlider();
             ImGui.SetNextItemWidth(150);
-if (ImGui.SliderInt(T("Gamba Delay"), ref gambaDelay, 50, 2000))
+if (ImGui_Ice.SliderIntEditable(T("Gamba Delay"), ref gambaDelay, 50, 2000))
             {
                 C.GambaDelay = gambaDelay;
                 C.SaveDebounced();
