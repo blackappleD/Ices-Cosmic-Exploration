@@ -4,6 +4,7 @@ using Dalamud.Interface.Utility.Raii;
 using ECommons.GameHelpers;
 using ICE.Enums;
 using ICE.Scheduler;
+using ICE.Scheduler.Tasks;
 using ICE.Ui.MainUi.ModeSelect_Modes;
 using ICE.Ui.MainUi.ModeSelect_Modes.CosmicTable;
 using ICE.Utilities;
@@ -82,13 +83,20 @@ namespace ICE.Ui.MainUi
                         if (ImGui_Ice.DrawStyledImageButton(texture, new Vector2(iconSize, iconSize), isEnabled))
                         {
                             C.ItemFilter = isEnabled
-                                ? C.ItemFilter & ~moon.PlanetFilter  // was on → turn off 
+                                ? C.ItemFilter & ~moon.PlanetFilter  // was on → turn off
                                 : C.ItemFilter | moon.PlanetFilter;  // was off → turn on
                             C.AutoSelectMoon = false;
                             if (Mission_Setup.MissionTable != null)
                                 Mission_Setup.MissionTable.SetFilterDirty();
 
                             C.Save();
+                        }
+
+                        if (ImGui.BeginPopupContextItem($"planet_nav_{i}"))
+                        {
+                            if (ImGui.MenuItem($"导航到 {moon.DisplayName}"))
+                                Task_OffMoonErrands.EnqueueNavigateTo(moon.TerritoryId);
+                            ImGui.EndPopup();
                         }
 
                         if (ImGui.IsItemHovered())

@@ -1340,5 +1340,35 @@ namespace ICE.Scheduler.Tasks
 
             return false;
         }
+
+        // -------------------------------------------------------------------------
+        // 独立导航入口（供 UI 右键菜单直接触发，不走完整出行流程）
+        // -------------------------------------------------------------------------
+
+        /// <summary>
+        /// 直接导航到指定月球：先传送至最佳威兔洞，再通过驾行威/以太之光前往目标星球。
+        /// 会清除当前 TaskManager 队列，不执行衣柜/军票等出行步骤。
+        /// </summary>
+        public static void EnqueueNavigateTo(uint targetMoonTerritoryId)
+        {
+            if (!CosmicMoonRegistry.ByTerritoryId.ContainsKey(targetMoonTerritoryId))
+                return;
+
+            if (P.TaskManager.IsBusy)
+                P.TaskManager.Tasks.Clear();
+
+            _originMoon = targetMoonTerritoryId;
+            _returning = false;
+            _stepStartedAt = 0;
+            _aborted = false;
+
+            var moonName = CosmicMoonRegistry.ByTerritoryId[targetMoonTerritoryId].DisplayName;
+            IceLogging.Info($"EnqueueNavigateTo: navigating to {moonName} ({targetMoonTerritoryId})", "[Navigate]");
+
+            P.TaskManager.EnqueueMulti(
+                new TaskManagerTask(Timed(TeleportToBestwayBurrow, TravelTimeoutMs, "Teleport to Bestway Burrow"), "Navigate: Teleport to Bestway Burrow"),
+                new TaskManagerTask(Timed(TravelToMoon, TravelTimeoutMs, $"Travel to {moonName}"), $"Navigate: Travel to {moonName}")
+            );
+        }
     }
 }
