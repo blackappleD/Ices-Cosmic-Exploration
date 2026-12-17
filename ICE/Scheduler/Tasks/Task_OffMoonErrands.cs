@@ -1167,8 +1167,8 @@ namespace ICE.Scheduler.Tasks
                 if (warpNpc == null)
                 {
                     // NPC 刚传送过来时可能还没加载，先走到 NPC 预设坐标附近等候。
-                    // 坐标由 Lumina 从 Map(959) 反推地图格 (22.0, 13.2) → 世界 (1049, -1.4, 609)。
-                    var npcApproachPos = new Vector3(1049.0f, -1.4f, 609.4f);
+                    // 坐标来自 Lumina Level sheet ENpcResident 1052592 in territory 959：X=25.69 Y=-137.44 Z=-411.30。
+                    var npcApproachPos = new Vector3(25.69f, -137.44f, -411.30f);
                     if (!Approach(npcApproachPos, WarpNpcRange + 2f))
                         return false;
                     if (EzThrottler.Throttle("Errands_WarpNpcMissing", 5000))

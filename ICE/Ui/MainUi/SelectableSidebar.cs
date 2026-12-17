@@ -2,6 +2,8 @@
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using ECommons.GameHelpers;
+using ICE.Enums;
+using ICE.Scheduler;
 using ICE.Ui.MainUi.ModeSelect_Modes;
 using ICE.Ui.MainUi.ModeSelect_Modes.CosmicTable;
 using ICE.Utilities;
@@ -219,12 +221,89 @@ namespace ICE.Ui.MainUi
                     Window_ExternalDetails.jokeId = -1;
                 }
 
+                // ── 播放控制栏（▶/⏹ · ⏭ · 运行时长 · 任务名） ──
+                ImGui.Dummy(new Vector2(0, 4));
+                DrawPlayControls();
+
                 // Add spacing after image
                 ImGui.Dummy(new Vector2(0, 10));
                 ImGui.Separator();
                 ImGui.Dummy(new Vector2(0, 10));
             }
         }
+        /// <summary>
+        /// ▶/⏹ · ⏭ · 运行时长 · 当前任务名，显示在侧边栏插件图标下方。
+        /// </summary>
+        private static void DrawPlayControls()
+        {
+            float scale = ImGuiHelpers.GlobalScale;
+            float availWidth = ImGui.GetContentRegionAvail().X;
+
+            // 按钮尺寸：与 OverlayWindow 保持一致
+            float iconWidth = ImGui.GetTextLineHeight();
+            var buttonSize = new Vector2(iconWidth + ImGui.GetStyle().FramePadding.X * 2, 0);
+
+            bool running = SchedulerMain.State != IceState.Idle;
+
+            // ▶ / ⏹ 开始/停止
+            if (running)
+                ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.2f, 0.6f, 0.2f, 1.0f));
+            if (ImGuiEx.IconButton(running ? FontAwesomeIcon.Stop : FontAwesomeIcon.Play, "##SB_StartStop", buttonSize))
+            {
+                if (running)
+                    SchedulerMain.DisablePlugin();
+                else
+                    SchedulerMain.EnablePlugin();
+            }
+            if (running)
+                ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(running ? T("Stop") : T("Start"));
+
+            // ⏭ 完成本轮后停止
+            ImGui.SameLine();
+            bool stopAfter = Mission_Settings.StopAfterCurrent;
+            if (stopAfter)
+                ImGui.PushStyleColor(ImGuiCol.Button, new Vector4(0.8f, 0.5f, 0.0f, 1.0f));
+            if (ImGuiEx.IconButton(FontAwesomeIcon.StepForward, "##SB_StopAfterCurrent", buttonSize))
+                Mission_Settings.StopAfterCurrent = !Mission_Settings.StopAfterCurrent;
+            if (stopAfter)
+                ImGui.PopStyleColor();
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(Mission_Settings.StopAfterCurrent ? T("Stop after current mission: ON") : T("Stop after current mission: OFF"));
+
+            // 运行时长
+            ImGui.SameLine();
+            var runText = RuntimeTracker.Format(RuntimeTracker.CurrentCharacterSessionSeconds);
+            if (running)
+                ImGui.TextColored(new Vector4(0.4f, 0.9f, 0.4f, 1f), runText);
+            else
+                ImGui.TextDisabled(runText);
+            if (ImGui.IsItemHovered())
+                ImGui.SetTooltip(T("Current run time"));
+
+            // 当前任务名（单独一行，避免侧边栏太窄时截断）
+            string missionText;
+            if (CosmicHelper.SheetMissionDict.TryGetValue(CosmicHelper.CurrentLunarMission, out var missionName) && SchedulerMain.State != IceState.AbandonMission)
+            {
+                missionText = $"[{CosmicHelper.CurrentLunarMission}] {missionName.Name}";
+                if (missionText.Length > 28)
+                    missionText = missionText[..25] + "...";
+            }
+            else if (SchedulerMain.State == IceState.ArtifactSearch && CosmicMoonRegistry.TryGetDronebit(Player.Territory.RowId, out var dronebit))
+            {
+                PlayerHelper.GetItemCount(dronebit.boxId, out var count);
+                missionText = T("Dronebox: {0:N0}", count);
+            }
+            else
+            {
+                missionText = T("No mission");
+            }
+            ImGui.TextDisabled(missionText);
+            if (missionText.EndsWith("...") && ImGui.IsItemHovered())
+                ImGui.SetTooltip($"[{CosmicHelper.CurrentLunarMission}] {(CosmicHelper.SheetMissionDict.TryGetValue(CosmicHelper.CurrentLunarMission, out var full) ? full.Name : string.Empty)}");
+        }
+
         public static void AutoSelectMoonUpdate(bool autoSelectMoon)
         {
             if (!autoSelectMoon) return;
