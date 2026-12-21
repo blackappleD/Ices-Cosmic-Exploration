@@ -1,5 +1,6 @@
 ﻿using ECommons.GameHelpers;
 using FFXIVClientStructs.FFXIV.Client.Game.WKS;
+using ECommons.UIHelpers.AddonMasterImplementations;
 using ICE.Utilities.Cosmic_Helper;
 using MissionRank = FFXIVClientStructs.FFXIV.Client.Game.WKS.WKSMissionModule.MissionRank;
 
@@ -39,6 +40,7 @@ namespace ICE.Scheduler.Tasks
 
                 ForceAbandon = false;
                 WasAbandoned = false;
+                AttemptCount = 0;
 
                 if (P.AutoHook.Installed)
                     P.AutoHook.DeleteAllAnonymousPresets();
@@ -60,36 +62,71 @@ namespace ICE.Scheduler.Tasks
                     return false;
                 }
 
-                var rank = Task_CheckScore.CurrentRank();
-                if (rank > MissionRank.None)
+                // 采集/收藏品/制作笔记窗口开着时汇报或放弃都会被拒，先关掉
+                if (GenericHelpers.TryGetAddonMaster<AddonMaster.Gathering>("Gathering", out var gather) && gather.IsAddonReady)
                 {
-                    if (rank != MissionRank.Failed)
-                    {
-                        Mission_Settings.TurninState = rank switch
-                        {
-                            MissionRank.Gold => TurninState.Gold,
-                            MissionRank.Silver => TurninState.Silver,
-                            MissionRank.Bronze => TurninState.Bronze,
-                            _ => TurninState.Bronze,
-                        };
-                    }
-                        
+                    if (EzThrottler.Throttle("[Abandon] Closing the gathering window"))
+                        GenericHandlers.FireCallback("Gathering", true, -1);
+                    return false;
+                }
+                if (GenericHelpers.TryGetAddonMaster<AddonMaster.GatheringMasterpiece>("GatheringMasterpiece", out var masterpiece) && masterpiece.IsAddonReady)
+                {
+                    if (EzThrottler.Throttle("[Abandon] Closing the collectable menu"))
+                        GenericHandlers.FireCallback("GatheringMasterpiece", true, -1);
+                    return false;
+                }
+                if (GenericHelpers.TryGetAddonMaster<AddonMaster.WKSRecipeNotebook>("WKSRecipeNotebook", out var recipe) && recipe.IsAddonReady)
+                {
+                    if (EzThrottler.Throttle("[Abandon] Closing the crafting menu"))
+                        GenericHandlers.FireCallback("WKSRecipeNotebook", true, -1);
+                    return false;
+                }
 
-                    IceLogging.Debug("Reporting the mission", tag);
+                if (!EzThrottler.Throttle("[Abandon] Report/Abandon attempt", 1500))
+                    return false;
+
+                var rank = Task_CheckScore.CurrentRank();
+                bool hasRank = rank > MissionRank.None && rank != MissionRank.Failed;
+                bool timedOut = rank == MissionRank.Failed || CosmicHandler.IsMissionTimedOut();
+
+                // 计时归零后游戏只接受"汇报"（无评级时结果为失败），不再接受放弃。
+                // 另外放弃连续多次没生效时，也交替尝试汇报，避免读计时出错时卡死。
+                bool report = hasRank || timedOut || (AttemptCount >= 4 && AttemptCount % 2 == 0);
+                AttemptCount++;
+
+                if (hasRank)
+                {
+                    Mission_Settings.TurninState = rank switch
+                    {
+                        MissionRank.Gold => TurninState.Gold,
+                        MissionRank.Silver => TurninState.Silver,
+                        MissionRank.Bronze => TurninState.Bronze,
+                        _ => TurninState.Bronze,
+                    };
+                }
+
+                if (report)
+                {
+                    if (hasRank)
+                        IceLogging.Debug("Reporting the mission", tag);
+                    else
+                        IceLogging.Info($"Mission timer has run out without a rank (rank: {rank}). Reporting it as a failed mission so we can move on", tag);
+
                     ReportMissionInstance();
                     WasAbandoned = false;
-                    return false;
                 }
                 else
                 {
-                    AbandonMissionInstance();
                     IceLogging.Debug("Abandoning the mission", tag);
+                    AbandonMissionInstance();
                     WasAbandoned = true;
                 }
             }
 
             return false;
         }
+
+        private static int AttemptCount = 0;
 
         private static unsafe void AbandonMissionInstance()
         {

@@ -49,10 +49,37 @@ namespace ICE.Scheduler.Tasks
             }
         }
 
+        /// <summary>
+        /// 任务计时归零后的统一出口：已有评级就正常交付；没有评级就走放弃流程，
+        /// 放弃流程在超时时会改为"汇报"（任务判失败），不会继续采集/钓鱼/制作卡在原地。
+        /// </summary>
+        private static bool HandleTimedOut(MissionRank rank, string tag)
+        {
+            if (!CosmicHandler.IsMissionTimedOut())
+                return false;
+
+            if (rank != MissionRank.None && rank != MissionRank.Failed)
+            {
+                IceLogging.Info($"Mission timer has run out. We have rank {rank}, turning in", tag);
+                SchedulerMain.State = IceState.TurninMission;
+            }
+            else
+            {
+                IceLogging.Info("Mission timer has run out without reaching a rank. Reporting it as failed so the loop can continue", tag);
+                SchedulerMain.State = IceState.AbandonMission;
+            }
+
+            P.TaskManager.Tasks.Clear();
+            return true;
+        }
+
         public static unsafe bool? Fish()
         {
             string tag = "[Task_Check Score: Fish]";
             var currentMission = CosmicHelper.CurrentLunarMission;
+
+            if (HandleTimedOut(CurrentRank(), tag))
+                return true;
 
             if (EzThrottler.Throttle("Fish Score Check Throttle"))
                 IceLogging.Verbose($"Score check for fish was initialized. Checking for minimum requirements: [{currentMission}]", tag);
@@ -218,6 +245,9 @@ namespace ICE.Scheduler.Tasks
                 return false;
             }
 
+            if (HandleTimedOut(rank, tag))
+                return true;
+
             if (GenericHelpers.TryGetAddonMaster<WKSMissionInfomation>(out var missionInfo) && missionInfo.IsAddonReady)
             {
                 var id = CosmicHelper.CurrentLunarMission;
@@ -347,6 +377,9 @@ namespace ICE.Scheduler.Tasks
                 P.TaskManager.Tasks.Clear();
                 return true;
             }
+
+            if (HandleTimedOut(rank, tag))
+                return true;
 
             if (GenericHelpers.TryGetAddonMaster<WKSMissionInfomation>(out var missionInfo) && missionInfo.IsAddonReady)
             {

@@ -545,10 +545,10 @@ namespace ICE.Scheduler.Tasks
                 var rank = Task_CheckScore.CurrentRank();
 
 
-                if (rank == MissionRank.Failed)
+                if (rank == MissionRank.Failed || CosmicHandler.IsMissionTimedOut())
                 {
                     IceLogging.Info($"We've managed to time out the mission. Going to attempt to turnin, and abandon if not", "[Gathering: Open Gathering Menu]");
-                    SchedulerMain.State = IceState.AbandonMission;
+                    SchedulerMain.State = rank != MissionRank.None && rank != MissionRank.Failed ? IceState.TurninMission : IceState.AbandonMission;
                     P.TaskManager.Tasks.Clear();
                     return true;
                 }
