@@ -422,6 +422,11 @@ namespace ICE.Scheduler.Tasks
                     IceLogging.Debug("Telling it to start fishing", handle);
                     // CN-MAINT: Reuse unified fishing start policy (AutoHook/MissFisher/conflict handling).
                     Task_Fishing.StartFishingByAvailablePlugin(handle);
+
+                    // Ah_State(true) 只打开 AutoHook，本身不会抛竿（AH 的自动抛竿开关也不再由 ICE 打开）。
+                    // 普通钓鱼流程在 Task_Fishing.FishCheckV2 里额外发 /ahstart，这里同样补上，否则双职业任务会站在钓场一直不抛竿。
+                    if (Task_Fishing.ShouldEnableAutoHookRuntime())
+                        Svc.Commands.ProcessCommand("/ahstart");
                 }
                 return false;
             }
