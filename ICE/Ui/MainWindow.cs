@@ -44,7 +44,12 @@ namespace ICE.Ui
         public void Dispose()
         {
             P.windowSystem.RemoveWindow(this);
+            ItemTooltip.Hide();
         }
+
+        public override void Update() => ItemTooltip.Update();
+
+        public override void OnClose() => ItemTooltip.Hide();
 
         public override void Draw()
         {

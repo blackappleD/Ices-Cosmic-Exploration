@@ -82,6 +82,7 @@ if (ImGui.Checkbox(T("Prefer smaller wheel"), ref gambaPreferSmallerWheel))
                             gamba.Weight = weight;
                             C.Save();
                         }
+                        ItemTooltip.HoverLastItem(gamba.ItemId);
                     }
                     ImGui.Unindent();
                     ImGui.TreePop();
@@ -181,12 +182,7 @@ ImGui.TableSetupColumn(T("Weight"));
                                         Vector2 imageSize = new Vector2(25 * scale, 25 * scale);
 
                                         ImGui.Image(iconImage.GetWrapOrEmpty().Handle, imageSize);
-                                        if (ImGui.IsItemHovered())
-                                        {
-                                            ImGui.BeginTooltip();
-                                            ImGui.Image(iconImage.GetWrapOrEmpty().Handle, new Vector2(50, 50));
-                                            ImGui.EndTooltip();
-                                        }
+                                        ItemTooltip.HoverLastItem(item.ItemId);
                                     }
 
                                     ImGui.TableNextColumn();
@@ -194,6 +190,7 @@ ImGui.TableSetupColumn(T("Weight"));
                                     
                                     ImGui.TableNextColumn();
                                     ImGui.Text($"{name}");
+                                    ItemTooltip.HoverLastItem(item.ItemId);
 
                                     ImGui.TableNextColumn();
                                     ImGui.SetNextItemWidth(200);

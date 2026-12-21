@@ -74,13 +74,7 @@ namespace ICE.Ui.MainUi.Settings
                         if (Svc.Texture.TryGetFromGameIcon((int)tokenSheet.Icon, out var icon) && PlayerHelper.GetItemCount(entry.Value.tokenId, out var count))
                         {
                             ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), $"{count:N0}", $"{tokenSheet.Name}", new(24));
-                            if (ImGui.IsItemHovered())
-                            {
-                                ImGui.BeginTooltip();
-                                ImGui.Text(T("Item ID: {0}", entry.Value.tokenId));
-                                ImGui.Text(T("Name: {0}", tokenSheet.Name));
-                                ImGui.EndTooltip();
-                            }
+                            ItemTooltip.HoverLastItem(entry.Value.tokenId);
                         }
                     }
 
@@ -90,13 +84,7 @@ namespace ICE.Ui.MainUi.Settings
                         if (Svc.Texture.TryGetFromGameIcon((int)bookletSheet.Icon, out var icon) && PlayerHelper.GetItemCount(entry.Value.bookletId, out var count))
                         {
                             ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), $"{count:N0}", $"{bookletSheet.Name}", new(24));
-                            if (ImGui.IsItemHovered())
-                            {
-                                ImGui.BeginTooltip();
-                                ImGui.Text(T("Item ID: {0}", entry.Value.bookletId));
-                                ImGui.Text(T("Name: {0}", bookletSheet.Name));
-                                ImGui.EndTooltip();
-                            }
+                            ItemTooltip.HoverLastItem(entry.Value.bookletId);
                         }
                     }
 
@@ -106,13 +94,7 @@ namespace ICE.Ui.MainUi.Settings
                         if (Svc.Texture.TryGetFromGameIcon((int)mountSheet.Icon, out var icon) && PlayerHelper.GetItemCount(entry.Value.mountId, out var count))
                         {
                             ImGui_Ice.ImageButtonWithText(icon.GetWrapOrEmpty(), $"{count:N0}", $"{mountSheet.Name}", new(24));
-                            if (ImGui.IsItemHovered())
-                            {
-                                ImGui.BeginTooltip();
-                                ImGui.Text(T("Item ID: {0}", entry.Value.mountId));
-                                ImGui.Text(T("Name: {0}", mountSheet.Name));
-                                ImGui.EndTooltip();
-                            }
+                            ItemTooltip.HoverLastItem(entry.Value.mountId);
                         }
                     }
 

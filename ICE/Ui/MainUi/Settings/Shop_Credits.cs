@@ -182,10 +182,12 @@ namespace ICE.Ui.MainUi.Settings
                 if (itemInfo.Icon is { } itemIcon && Svc.Texture.TryGetFromGameIcon((int)itemIcon, out var texture))
                 {
                     ImGui.Image(texture.GetWrapOrEmpty().Handle, new Vector2(20, 20));
+                    ItemTooltip.HoverLastItem(id);
                 }
 
                 ImGui.TableNextColumn();
                 ImGui.Text($"{itemInfo.Name}");
+                ItemTooltip.HoverLastItem(id);
 
                 if (ImGui.IsItemHovered() && ImGui.IsItemClicked(ImGuiMouseButton.Left))
                 {
@@ -256,9 +258,11 @@ namespace ICE.Ui.MainUi.Settings
             if (itemInfo.Icon is { } itemIcon && Svc.Texture.TryGetFromGameIcon((int)itemIcon, out var texture))
             {
                 ImGui.Image(texture.GetWrapOrEmpty().Handle, new Vector2(24, 24));
+                ItemTooltip.HoverLastItem(itemId);
                 ImGui.SameLine();
             }
             ImGui.Text($"{itemInfo.Name}");
+            ItemTooltip.HoverLastItem(itemId);
 
             // Have
             ImGui.TableNextColumn();
