@@ -10,6 +10,17 @@ namespace ICE.Scheduler.Tasks
 {
     internal static class Task_Craft
     {
+        internal static void StopRepeatCrafting()
+        {
+            // CraftItem uses Artisan's endurance mode. Turning it off also clears its
+            // pending pre-craft work and lets any current synthesis finish normally.
+            if (P.Artisan.GetEnduranceStatus() && EzThrottler.Throttle("Stop mission repeat crafting", 1000))
+            {
+                IceLogging.Info("Stopping Artisan repeat crafting before ending the mission", "Craft");
+                P.Artisan.SetEnduranceStatus(false);
+            }
+        }
+
         public static void Enqueue()
         {
             if (P.Artisan.IsBusy())

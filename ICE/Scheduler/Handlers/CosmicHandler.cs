@@ -35,26 +35,37 @@ namespace ICE.Utilities
 
         internal unsafe static bool IsMissionTimedOut()
         {
-            var c = UIState.Instance()->MassivePcContentTodo.Director;
+            if (CosmicHelper.CurrentLunarMission == 0)
+                return false;
+
+            var uiState = UIState.Instance();
+            var c = uiState == null ? null : uiState->MassivePcContentTodo.Director;
             if (c != null)
             {
                 var todo = c->MassivePcContentTodos[1];
-                if (todo[1].Enabled)
-                {
-                    var t = todo[1];
-                    var timeRemaining = t.EndTimestamp - Framework.GetServerTime();
-                    if (timeRemaining > 0)
-                        return false;
-                    else
-                        return true;
-                }
-                else
-                    return false;
+                // Disabled/empty timer entries are also seen during mission transitions.
+                if (todo[1].Enabled && todo[1].EndTimestamp > 0)
+                    return (long)todo[1].EndTimestamp <= Framework.GetServerTime();
             }
-            else
+
+            // At zero the todo timer can be disabled while the mission panel remains open.
+            // Read its displayed remaining/total pair before treating that as an active mission.
+            if (GenericHelpers.TryGetAddonByName<AtkUnitBase>("WKSMissionInfomation", out var addon) &&
+                GenericHelpers.IsAddonReady(addon) && addon->IsVisible && addon->UldManager.NodeList != null)
             {
-                return false;
+                for (var i = 0; i < addon->UldManager.NodeListCount; i++)
+                {
+                    var node = addon->UldManager.NodeList[i];
+                    if (node == null || node->Type != NodeType.Text || !node->IsVisible())
+                        continue;
+
+                    var timedOut = MissionTimerText.IsTimedOut(((AtkTextNode*)node)->NodeText.GetText());
+                    if (timedOut.HasValue)
+                        return timedOut.Value;
+                }
             }
+
+            return false;
         }
 
         public enum WKSEvents

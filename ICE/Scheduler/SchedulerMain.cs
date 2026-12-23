@@ -47,6 +47,8 @@ namespace ICE.Scheduler
 
         internal static void Tick()
         {
+            MissionTimeoutHandler.TryRecover();
+
             if (P.TaskManager.NumQueuedTasks == 0 && State != Idle)
             {
                 switch (State)

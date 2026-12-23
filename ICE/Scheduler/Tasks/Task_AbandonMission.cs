@@ -50,6 +50,7 @@ namespace ICE.Scheduler.Tasks
             }
             else
             {
+                Task_Craft.StopRepeatCrafting();
                 Task_TurninMission.PreviousMissionId = CosmicHelper.CurrentLunarMission;
                 if (EzThrottler.Throttle("Score Check Update"))
                     Task_TurninMission.ScoreCheck();
@@ -89,7 +90,7 @@ namespace ICE.Scheduler.Tasks
                 bool hasRank = rank > MissionRank.None && rank != MissionRank.Failed;
                 bool timedOut = rank == MissionRank.Failed || CosmicHandler.IsMissionTimedOut();
 
-                // 计时归零后游戏只接受"汇报"（无评级时结果为失败），不再接受放弃。
+                // 计时归零后走"汇报"（无评级时结果为失败）。
                 // 另外放弃连续多次没生效时，也交替尝试汇报，避免读计时出错时卡死。
                 bool report = hasRank || timedOut || (AttemptCount >= 4 && AttemptCount % 2 == 0);
                 AttemptCount++;
@@ -131,13 +132,25 @@ namespace ICE.Scheduler.Tasks
         private static unsafe void AbandonMissionInstance()
         {
             var WKSInstance = WKSManager.Instance();
-            WKSInstance->MissionModule->AbandonMission();
+            if (WKSInstance != null && WKSInstance->MissionModule != null)
+                WKSInstance->MissionModule->AbandonMission();
         }
 
         private static unsafe void ReportMissionInstance()
         {
+            // Use the same enabled button as a manual report, including the panel's
+            // timeout handling. Keep the module call for when the panel is unavailable.
+            if (GenericHelpers.TryGetAddonMaster<AddonMaster.WKSMissionInfomation>(out var missionInfo) && missionInfo.IsAddonReady &&
+                missionInfo.ReportResultsButton != null && missionInfo.ReportResultsButton->IsEnabled)
+            {
+                missionInfo.Report();
+                return;
+            }
+
+            CosmicHelper.OpenStellarMission();
             var WKSInstance = WKSManager.Instance();
-            WKSInstance->MissionModule->ReportMission();
+            if (WKSInstance != null && WKSInstance->MissionModule != null)
+                WKSInstance->MissionModule->ReportMission();
         }
 
         private static string NormalizeWhitespace(string text)

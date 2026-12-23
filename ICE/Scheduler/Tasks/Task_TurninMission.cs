@@ -190,6 +190,7 @@ namespace ICE.Scheduler.Tasks
             }
             else
             {
+                Task_Craft.StopRepeatCrafting();
                 if (CosmicHelper.SheetMissionDict.TryGetValue(id, out var sheetInfo))
                 {
                     PreviousMissionId = id;
@@ -312,7 +313,11 @@ namespace ICE.Scheduler.Tasks
                 PreviousScore = ScoreCheck();
 
             var WKSInstance = WKSManager.Instance();
-            WKSInstance->MissionModule->ReportMission();
+            if (GenericHelpers.TryGetAddonMaster<WKSMissionInfomation>(out var missionInfo) && missionInfo.IsAddonReady &&
+                missionInfo.ReportResultsButton != null && missionInfo.ReportResultsButton->IsEnabled)
+                missionInfo.Report();
+            else if (WKSInstance != null && WKSInstance->MissionModule != null)
+                WKSInstance->MissionModule->ReportMission();
         }
         public static bool? JobSwapCheck()
         {
