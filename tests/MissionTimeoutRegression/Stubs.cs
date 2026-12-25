@@ -55,8 +55,10 @@ namespace Regression
     internal static class Mission_Settings { public static TurninState TurninState; }
     internal static class IceLogging
     {
+        public static readonly List<string> Errors = new();
         public static void Info(string message, string tag) { }
         public static void Debug(string message, string tag) { }
+        public static void ChatError(string message, string tag) => Errors.Add(message);
     }
     internal static class EzThrottler
     {
@@ -80,13 +82,27 @@ namespace Regression
         }
     }
     public class TestAddon { public bool IsAddonReady = true; }
-    public struct TestButton { public bool IsEnabled; }
+    public unsafe struct TestButton
+    {
+        public bool IsEnabled;
+        public TestNode Node;
+        public TestNode* AtkResNode => (TestNode*)System.Runtime.CompilerServices.Unsafe.AsPointer(ref Node);
+    }
+    public struct TestNode
+    {
+        public bool Visible;
+        public bool IsVisible() => Visible;
+    }
 }
 namespace Dalamud.Game.ClientState.Conditions { public enum ConditionFlag { Gathering } }
 namespace ECommons.GameHelpers
 {
     public enum Job { ALC = 14, FSH = 18 }
-    public static class Player { public static Job Job = Job.ALC; }
+    public static class Player
+    {
+        public static Job Job = Job.ALC;
+        public static bool IsBusy;
+    }
 }
 namespace ECommons.UIHelpers.AddonMasterImplementations
 {
@@ -95,11 +111,14 @@ namespace ECommons.UIHelpers.AddonMasterImplementations
         public class Gathering : TestAddon { }
         public class GatheringMasterpiece : TestAddon { }
         public class WKSRecipeNotebook : TestAddon { }
-        public unsafe class WKSMissionInfomation : TestAddon
+        public class SelectYesno : TestAddon { }
+        public unsafe class WKSMissionInfomation : TestAddon, IDisposable
         {
             public TestButton* ReportResultsButton = (TestButton*)NativeMemory.AllocZeroed((nuint)sizeof(TestButton));
             public int Reports;
+            public WKSMissionInfomation() => ReportResultsButton->Node.Visible = true;
             public void Report() => Reports++;
+            public void Dispose() => NativeMemory.Free(ReportResultsButton);
         }
     }
 }
@@ -137,7 +156,23 @@ namespace ICE.Utilities
         public static bool IsMissionTimedOut() => TimedOut;
     }
 }
-namespace ICE.Scheduler { internal static class SchedulerMain { public static IceState State; } }
+namespace ICE.Localization
+{
+    internal static class L10n { public static string T(string message, params object[] args) => string.Format(message, args); }
+}
+namespace ICE.Scheduler
+{
+    internal static class SchedulerMain
+    {
+        public static IceState State;
+        public static bool DisablePlugin()
+        {
+            State = IceState.Idle;
+            P.TaskManager.Abort();
+            return true;
+        }
+    }
+}
 namespace ICE.Scheduler.Handlers
 {
     internal static class GenericHandlers

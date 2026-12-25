@@ -584,6 +584,7 @@ internal static class L10n
         ["Reset Weights"] = "重置权重",
         ["Unlocked"] = "已解锁",
         ["Stop after current mission"] = "当前任务结束后停止",
+        ["The game has not cleared the expired mission ({0}). I.C.E. has stopped. Clear the mission in game before restarting."] = "游戏仍保留已超时的任务（{0}），I.C.E. 已停止。请在游戏中处理该任务后再启动插件。",
         ["Icons"] = "图标",
         ["Names"] = "名称",
         ["Full"] = "完整",

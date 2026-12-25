@@ -2,6 +2,7 @@
 using FFXIVClientStructs.FFXIV.Client.Game.WKS;
 using ECommons.UIHelpers.AddonMasterImplementations;
 using ICE.Utilities.Cosmic_Helper;
+using static ICE.Localization.L10n;
 using MissionRank = FFXIVClientStructs.FFXIV.Client.Game.WKS.WKSMissionModule.MissionRank;
 
 namespace ICE.Scheduler.Tasks
@@ -20,11 +21,59 @@ namespace ICE.Scheduler.Tasks
         public static bool WasAbandoned = false;
         public static bool ForceAbandon = false;
 
-        public static bool? AbandonMission()
+        private const int AttemptIntervalMs = 1500;
+        private const int ExpiredRecoveryLimitMs = 30000;
+        private static uint trackedMissionId;
+        private static int attemptCount;
+        private static bool expired;
+        private static long recoveryDeadline;
+        private static RecoveryStep recoveryStep;
+
+        private enum RecoveryStep
+        {
+            OpenOrReport,
+            ReportFromPanel,
+            ReportFromModule,
+            AbandonFromModule,
+            WaitForClear,
+        }
+
+        internal static void ResetAttempts()
+        {
+            trackedMissionId = 0;
+            attemptCount = 0;
+            expired = false;
+            recoveryDeadline = 0;
+            recoveryStep = RecoveryStep.OpenOrReport;
+        }
+
+        private static void TrackMission(uint missionId)
+        {
+            if (trackedMissionId == missionId)
+                return;
+
+            ResetAttempts();
+            trackedMissionId = missionId;
+        }
+
+        internal static void MarkExpired(uint missionId)
+        {
+            if (missionId == 0)
+                return;
+
+            TrackMission(missionId);
+            expired = true;
+        }
+
+        public static bool? AbandonMission() => AbandonMission(Environment.TickCount64);
+
+        internal static bool? AbandonMission(long now)
         {
             string tag = "Abandon Mission";
+            var missionId = CosmicHelper.CurrentLunarMission;
+            TrackMission(missionId);
 
-            if (CosmicHelper.CurrentLunarMission == 0)
+            if (missionId == 0)
             {
                 if (!ForceAbandon)
                 {
@@ -40,7 +89,6 @@ namespace ICE.Scheduler.Tasks
 
                 ForceAbandon = false;
                 WasAbandoned = false;
-                AttemptCount = 0;
 
                 if (P.AutoHook.Installed)
                     P.AutoHook.DeleteAllAnonymousPresets();
@@ -51,9 +99,22 @@ namespace ICE.Scheduler.Tasks
             else
             {
                 Task_Craft.StopRepeatCrafting();
-                Task_TurninMission.PreviousMissionId = CosmicHelper.CurrentLunarMission;
+                Task_TurninMission.PreviousMissionId = missionId;
                 if (EzThrottler.Throttle("Score Check Update"))
                     Task_TurninMission.ScoreCheck();
+
+                var rank = Task_CheckScore.CurrentRank();
+                bool hasRank = rank > MissionRank.None && rank != MissionRank.Failed;
+                // The panel can disappear after a report, taking the only available timer with it.
+                if (!expired && (rank == MissionRank.Failed || CosmicHandler.IsMissionTimedOut()))
+                    expired = true;
+                if (expired)
+                {
+                    if (recoveryDeadline == 0)
+                        recoveryDeadline = now + ExpiredRecoveryLimitMs;
+                    else if (now >= recoveryDeadline)
+                        return StopExpiredRecovery(missionId, tag);
+                }
 
                 if (Player.Job == (Job)18 && Svc.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.Gathering])
                 {
@@ -83,18 +144,6 @@ namespace ICE.Scheduler.Tasks
                     return false;
                 }
 
-                if (!EzThrottler.Throttle("[Abandon] Report/Abandon attempt", 1500))
-                    return false;
-
-                var rank = Task_CheckScore.CurrentRank();
-                bool hasRank = rank > MissionRank.None && rank != MissionRank.Failed;
-                bool timedOut = rank == MissionRank.Failed || CosmicHandler.IsMissionTimedOut();
-
-                // 计时归零后走"汇报"（无评级时结果为失败）。
-                // 另外放弃连续多次没生效时，也交替尝试汇报，避免读计时出错时卡死。
-                bool report = hasRank || timedOut || (AttemptCount >= 4 && AttemptCount % 2 == 0);
-                AttemptCount++;
-
                 if (hasRank)
                 {
                     Mission_Settings.TurninState = rank switch
@@ -106,14 +155,20 @@ namespace ICE.Scheduler.Tasks
                     };
                 }
 
+                if (expired)
+                    return RecoverExpiredMission(missionId, hasRank, tag);
+
+                if (!EzThrottler.Throttle("[Abandon] Report/Abandon attempt", AttemptIntervalMs))
+                    return false;
+
+                // 放弃多次未生效时，交替尝试汇报。
+                bool report = hasRank || (attemptCount >= 4 && attemptCount % 2 == 0);
+                attemptCount++;
                 if (report)
                 {
-                    if (hasRank)
-                        IceLogging.Debug("Reporting the mission", tag);
-                    else
-                        IceLogging.Info($"Mission timer has run out without a rank (rank: {rank}). Reporting it as a failed mission so we can move on", tag);
-
-                    ReportMissionInstance();
+                    IceLogging.Debug("Reporting the mission", tag);
+                    if (!TryReportFromPanel())
+                        ReportMissionFromModule();
                     WasAbandoned = false;
                 }
                 else
@@ -127,7 +182,64 @@ namespace ICE.Scheduler.Tasks
             return false;
         }
 
-        private static int AttemptCount = 0;
+        private static bool RecoverExpiredMission(uint missionId, bool hasRank, string tag)
+        {
+            if (Player.IsBusy ||
+                (GenericHelpers.TryGetAddonMaster<AddonMaster.SelectYesno>(out var dialog) && dialog.IsAddonReady) ||
+                !EzThrottler.Throttle("[Abandon] Expired mission recovery", AttemptIntervalMs))
+                return false;
+
+            switch (recoveryStep)
+            {
+                case RecoveryStep.OpenOrReport:
+                    if (!GenericHelpers.TryGetAddonMaster<AddonMaster.WKSMissionInfomation>(out var panel) || !panel.IsAddonReady)
+                    {
+                        recoveryStep = RecoveryStep.ReportFromPanel;
+                        CosmicHelper.OpenStellarMission();
+                        break;
+                    }
+                    goto case RecoveryStep.ReportFromPanel;
+
+                case RecoveryStep.ReportFromPanel:
+                    if (TryReportFromPanel())
+                    {
+                        IceLogging.Info($"Reported expired mission {missionId} from its task card. Waiting for the game to clear it.", tag);
+                        WasAbandoned = false;
+                        recoveryStep = RecoveryStep.ReportFromModule;
+                        break;
+                    }
+                    goto case RecoveryStep.ReportFromModule;
+
+                case RecoveryStep.ReportFromModule:
+                    IceLogging.Info($"Trying the game mission module to report expired mission {missionId}.", tag);
+                    ReportMissionFromModule();
+                    WasAbandoned = false;
+                    recoveryStep = RecoveryStep.AbandonFromModule;
+                    break;
+
+                case RecoveryStep.AbandonFromModule:
+                    if (!hasRank)
+                    {
+                        IceLogging.Info($"Report did not clear expired mission {missionId}. Trying to abandon it once.", tag);
+                        AbandonMissionInstance();
+                        WasAbandoned = true;
+                    }
+                    recoveryStep = RecoveryStep.WaitForClear;
+                    break;
+
+                case RecoveryStep.WaitForClear:
+                    return StopExpiredRecovery(missionId, tag);
+            }
+
+            return false;
+        }
+
+        private static bool StopExpiredRecovery(uint missionId, string tag)
+        {
+            IceLogging.ChatError(T("The game has not cleared the expired mission ({0}). I.C.E. has stopped. Clear the mission in game before restarting.", missionId), tag);
+            SchedulerMain.DisablePlugin();
+            return false;
+        }
 
         private static unsafe void AbandonMissionInstance()
         {
@@ -136,30 +248,24 @@ namespace ICE.Scheduler.Tasks
                 WKSInstance->MissionModule->AbandonMission();
         }
 
-        private static unsafe void ReportMissionInstance()
+        private static unsafe bool TryReportFromPanel()
         {
-            // Use the same enabled button as a manual report, including the panel's
-            // timeout handling. Keep the module call for when the panel is unavailable.
             if (GenericHelpers.TryGetAddonMaster<AddonMaster.WKSMissionInfomation>(out var missionInfo) && missionInfo.IsAddonReady &&
-                missionInfo.ReportResultsButton != null && missionInfo.ReportResultsButton->IsEnabled)
+                missionInfo.ReportResultsButton != null && missionInfo.ReportResultsButton->IsEnabled &&
+                missionInfo.ReportResultsButton->AtkResNode->IsVisible())
             {
                 missionInfo.Report();
-                return;
+                return true;
             }
 
-            CosmicHelper.OpenStellarMission();
+            return false;
+        }
+
+        private static unsafe void ReportMissionFromModule()
+        {
             var WKSInstance = WKSManager.Instance();
             if (WKSInstance != null && WKSInstance->MissionModule != null)
                 WKSInstance->MissionModule->ReportMission();
-        }
-
-        private static string NormalizeWhitespace(string text)
-        {
-            return text.Trim()
-                       .Replace('\u00A0', ' ')  // Non-breaking space to regular space
-                       .Replace('\u2009', ' ')  // Thin space to regular space
-                       .Replace('\u202F', ' ')  // Narrow no-break space to regular space
-                       .Replace('\u3000', ' '); // Ideographic space to regular space
         }
     }
 }

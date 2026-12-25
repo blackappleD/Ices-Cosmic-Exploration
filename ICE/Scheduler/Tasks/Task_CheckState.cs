@@ -59,6 +59,7 @@ namespace ICE.Scheduler.Tasks
                     {
                         // Mission time has reached 0, checking the score/aborting if necessary
                         IceLogging.Info("Mission is currently timed out. Going to abandon the mission state", "[Task: Check State]");
+                        Task_AbandonMission.MarkExpired(currentMissionId);
                         SchedulerMain.State = IceState.AbandonMission;
                         P.TaskManager.Tasks.Clear();
                         return true;

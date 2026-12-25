@@ -13,7 +13,8 @@ internal static class MissionTimeoutHandler
             IceState.ScoreCheck or IceState.Craft or IceState.Gather or IceState.Fish or IceState.DualClass))
             return false;
 
-        if (CosmicHelper.CurrentLunarMission == 0)
+        var missionId = CosmicHelper.CurrentLunarMission;
+        if (missionId == 0)
             return false;
 
         var rank = Task_CheckScore.CurrentRank();
@@ -23,6 +24,8 @@ internal static class MissionTimeoutHandler
         var nextState = rank > MissionRank.None && rank != MissionRank.Failed
             ? IceState.TurninMission
             : IceState.AbandonMission;
+        if (nextState == IceState.AbandonMission)
+            Task_AbandonMission.MarkExpired(missionId);
 
         IceLogging.Info($"Mission ended while in {SchedulerMain.State} (rank: {rank}). Clearing queued work and switching to {nextState}", "Mission timeout");
         P.TaskManager.Abort();

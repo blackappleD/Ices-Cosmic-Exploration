@@ -8,6 +8,7 @@ namespace ICE.Scheduler
     {
         internal static bool EnablePlugin()
         {
+            Task_AbandonMission.ResetAttempts();
             State = Start;
             IceLogging.Info($"Setting State to: {State} / Enabling Plugin");
             Mission_Settings.SelectedJob = (uint)Player.Job;

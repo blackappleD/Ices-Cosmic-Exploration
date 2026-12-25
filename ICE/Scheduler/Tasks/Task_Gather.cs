@@ -549,6 +549,8 @@ namespace ICE.Scheduler.Tasks
                 {
                     IceLogging.Info($"We've managed to time out the mission. Going to attempt to turnin, and abandon if not", "[Gathering: Open Gathering Menu]");
                     SchedulerMain.State = rank != MissionRank.None && rank != MissionRank.Failed ? IceState.TurninMission : IceState.AbandonMission;
+                    if (SchedulerMain.State == IceState.AbandonMission)
+                        Task_AbandonMission.MarkExpired(CosmicHelper.CurrentLunarMission);
                     P.TaskManager.Tasks.Clear();
                     return true;
                 }

@@ -66,6 +66,7 @@ namespace ICE.Scheduler.Tasks
             else
             {
                 IceLogging.Info("Mission timer has run out without reaching a rank. Reporting it as failed so the loop can continue", tag);
+                Task_AbandonMission.MarkExpired(CosmicHelper.CurrentLunarMission);
                 SchedulerMain.State = IceState.AbandonMission;
             }
 
