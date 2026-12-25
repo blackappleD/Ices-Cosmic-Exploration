@@ -1356,5 +1356,24 @@ namespace ICE.Scheduler.Tasks
                 new TaskManagerTask(Timed(TravelToMoon, TravelTimeoutMs, $"Travel to {moonName}"), $"Navigate: Travel to {moonName}")
             );
         }
+
+        /// <summary>按跑腿任务使用的兔洞流程返回限时采集前所在的月球。</summary>
+        internal static void EnqueueTimedGatherReturn(uint targetMoonTerritoryId)
+        {
+            if (!CosmicMoonRegistry.ByTerritoryId.ContainsKey(targetMoonTerritoryId))
+            {
+                SchedulerMain.DisablePlugin();
+                return;
+            }
+            _originMoon = targetMoonTerritoryId;
+            _returning = true;
+            ResetStep();
+            P.TaskManager.Tasks.Clear();
+            P.TaskManager.EnqueueMulti(
+                new(Timed(TeleportToBestwayBurrow, TravelTimeoutMs, "Teleport to Bestway Burrow"), "Timed Gather: Teleport to Bestway Burrow"),
+                new(Timed(TravelToMoon, TravelTimeoutMs, "Travel back to the moon"), "Timed Gather: Return to moon"),
+                new(() => { SchedulerMain.State = IceState.GrabMission; return true; }, "Timed Gather: Resume ICE")
+            );
+        }
     }
 }

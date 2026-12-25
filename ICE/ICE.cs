@@ -56,6 +56,7 @@ public sealed partial class ICE : IDalamudPlugin
     internal AutoRetainerIPC AutoRetainer;
     internal GlamourLogIPC GlamourLog;
     internal AllaganMarketIPC AllaganMarket;
+    internal GatherBuddyIPC GatherBuddy;
 
     public ICE(IDalamudPluginInterface pi)
     {
@@ -82,6 +83,7 @@ public sealed partial class ICE : IDalamudPlugin
         AutoRetainer = new();
         GlamourLog = new();
         AllaganMarket = new();
+        GatherBuddy = new();
 
         // all the windows
         windowSystem = new();

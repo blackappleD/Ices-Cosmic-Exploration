@@ -27,7 +27,7 @@ public abstract class CharacterAction
 
     public virtual void DrawSettings() { }
 
-    public CharacterAction Clone() => (CharacterAction)MemberwiseClone();
+    public virtual CharacterAction Clone() => (CharacterAction)MemberwiseClone();
 
     /// <summary>「+」菜单中可添加的动作，按显示顺序。</summary>
     public static readonly (Type Type, Func<CharacterAction> Create)[] Available =
@@ -39,6 +39,7 @@ public abstract class CharacterAction
         (typeof(GCTurninAction), () => new GCTurninAction()),
         (typeof(GlamourDresserAction), () => new GlamourDresserAction()),
         (typeof(ArmoireAction), () => new ArmoireAction()),
+        (typeof(GatherBuddyTimedAction), () => new GatherBuddyTimedAction()),
     ];
 
     public static CharacterAction? Create(string? kind)
@@ -56,6 +57,54 @@ public abstract class CharacterAction
             return false;
         slots = Math.Clamp(slots, 0, 140);
         return true;
+    }
+}
+
+public sealed class GatherBuddyTimedItem
+{
+    public uint ItemId { get; set; }
+    public int Quantity { get; set; } = 1;
+}
+
+public sealed class GatherBuddyTimedAction : CharacterAction
+{
+    public GatherBuddyTimedAction() => Enabled = false;
+    public List<GatherBuddyTimedItem> Items { get; set; } = [];
+    public int LeadSeconds { get; set; } = 90;
+    public int MaxWaitMinutes { get; set; } = 25;
+    public override string Name => T("GatherBuddy Timed Gathering");
+    public override (string Display, string InternalName)? RequiredPlugin => ("GatherBuddy Reborn", IPC.GatherBuddyIPC.Name);
+    public override string? HelpText => T("At a mission boundary, pauses ICE when a configured timed gathering window is active or near, lets GatherBuddy Reborn gather the configured quantities, then returns to the moon.");
+    public override CharacterAction Clone() => new GatherBuddyTimedAction { Enabled = Enabled, LeadSeconds = LeadSeconds, MaxWaitMinutes = MaxWaitMinutes, Items = Items.Select(i => new GatherBuddyTimedItem { ItemId = i.ItemId, Quantity = i.Quantity }).ToList() };
+
+    public override void DrawSettings()
+    {
+        int lead = LeadSeconds;
+        ImGui.SetNextItemWidth(120);
+        if (ImGui.InputInt(T("Start within seconds"), ref lead)) { LeadSeconds = Math.Clamp(lead, 0, 3600); C.SaveDebounced(); }
+        int wait = MaxWaitMinutes;
+        ImGui.SetNextItemWidth(120);
+        if (ImGui.InputInt(T("Maximum wait minutes"), ref wait)) { MaxWaitMinutes = Math.Clamp(wait, 1, 25); C.SaveDebounced(); }
+        ImGui.TextWrapped(T("GBR settings required: GoHomeWhenDone and GoHomeWhenIdle off, TeleportToNextNode on. Quantities count inventory only."));
+        if (!P.GatherBuddy.Installed) ImGui.TextColored(EColor.RedBright, T("GatherBuddy Reborn is not installed."));
+        for (int i = Items.Count - 1; i >= 0; i--)
+        {
+            var entry = Items[i];
+            string name = Svc.Data.GetExcelSheet<Lumina.Excel.Sheets.Item>().TryGetRow(entry.ItemId, out var row) ? row.Name.ToString() : $"Item {entry.ItemId}";
+            ImGui.PushID(i);
+            ImGui.TextUnformatted(name);
+            ImGui.SameLine(); ImGui.SetNextItemWidth(80);
+            int quantity = entry.Quantity;
+            if (ImGui.InputInt("##quantity", ref quantity)) { entry.Quantity = Math.Clamp(quantity, 1, 999); C.SaveDebounced(); }
+            ImGui.SameLine();
+            if (ImGui.SmallButton(T("Remove"))) { Items.RemoveAt(i); C.Save(); }
+            ImGui.PopID();
+        }
+        int id = 0;
+        ImGui.SetNextItemWidth(130);
+        ImGui.InputInt(T("Item ID to add"), ref id);
+        ImGui.SameLine();
+        if (ImGui.Button(T("Add item")) && id > 0 && Items.All(x => x.ItemId != (uint)id)) { Items.Add(new() { ItemId = (uint)id }); C.Save(); }
     }
 }
 

@@ -56,5 +56,6 @@ public partial class Config
         },
         new GlamourDresserAction { Enabled = ov?.AutoGlamourDresser ?? AutoGlamourDresser },
         new ArmoireAction { Enabled = ov?.AutoArmoire ?? AutoArmoire },
+        new GatherBuddyTimedAction { Enabled = false },
     ];
 }

@@ -50,6 +50,11 @@ namespace ICE.Scheduler.Tasks
 
         public static void Enqueue()
         {
+            if (Task_TimedGather.ShouldRun())
+            {
+                SchedulerMain.State = IceState.TimedGather;
+                return;
+            }
             // 自动雇员与出星球跑腿谁先执行，按角色动作列表中的先后顺序
             static bool Retainer() => Task_AutoRetainer.ShouldRun() && SetState(IceState.Retainer);
             static bool Errands() => Task_OffMoonErrands.ShouldRun() && SetState(IceState.OffMoonErrands);

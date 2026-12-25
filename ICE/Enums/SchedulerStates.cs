@@ -22,6 +22,7 @@ namespace ICE.Enums
         ArtifactSearch = 16,
         Retainer = 17,
         OffMoonErrands = 18,
+        TimedGather = 19,
 
         Craft = 20,
         Gather = 21,
