@@ -48,6 +48,11 @@ ImGui.TextWrapped(T("This isn't required, but highly recommended for leveling up
             DrawAutoRetainerRequirement();
 
             ImGui.Separator();
+            ImGui.TextWrapped(T("Optional. Required for GatherBuddy Timed Gathering (Character Settings). Install the GatherBuddy Reborn build used by ICE."));
+            ImGuiEx.IconWithText(FontAwesomeIcon.Clock, T("GatherBuddy Reborn"));
+            HasPlugin(GatherBuddyIPC.Repo, GatherBuddyIPC.Name);
+
+            ImGui.Separator();
             ImGui.TextWrapped(T("Optional. Required for Allagan Market (Auto Undercut) (Character Settings). Only the CN build has the IPC ICE needs."));
             ImGuiEx.IconWithText(FontAwesomeIcon.Coins, T("Allagan Market"));
             HasPlugin(AllaganMarketIPC.RepoCN, AllaganMarketIPC.Name);

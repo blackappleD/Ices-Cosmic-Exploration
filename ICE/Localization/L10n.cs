@@ -957,6 +957,8 @@ internal static class L10n
         ["Maximum wait minutes"] = "最长等待分钟数",
         ["GBR settings required: GoHomeWhenDone and GoHomeWhenIdle off, TeleportToNextNode on. Quantities count inventory only."] = "GBR 设置要求：关闭 GoHomeWhenDone 和 GoHomeWhenIdle，开启 TeleportToNextNode。目标数量只计算背包。",
         ["GatherBuddy Reborn is not installed."] = "未安装 GatherBuddy Reborn。",
+        ["Optional. Required for GatherBuddy Timed Gathering (Character Settings). Install the GatherBuddy Reborn build used by ICE."] = "可选。角色设置中的「GatherBuddy 限时采集」需要此插件，请安装 ICE 使用的 GatherBuddy Reborn 版本。",
+        ["GatherBuddy Reborn"] = "GatherBuddy Reborn",
         ["Item ID to add"] = "要添加的物品 ID",
         ["Add item"] = "添加物品",
         ["Extract Materia"] = "精制魔晶石",
