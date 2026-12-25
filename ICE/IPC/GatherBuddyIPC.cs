@@ -27,6 +27,7 @@ namespace ICE.IPC
         [EzIPC("Automation.ApiVersion")] public Func<int> ApiVersion;
         [EzIPC("Automation.IsBusy")] public Func<bool> IsBusy;
         [EzIPC("Timed.GetWindows")] public Func<string, string> TimedGetWindows;
+        [EzIPC("AutoGather.GetLists")] public Func<string> AutoGatherGetLists;
         [EzIPC("AutoGather.StartList")] public Func<string, string> AutoGatherStartList;
         [EzIPC("AutoGather.GetRunStatus")] public Func<string> AutoGatherGetRunStatus;
         [EzIPC("AutoGather.Stop")] public Func<bool> AutoGatherStop;
@@ -88,6 +89,32 @@ namespace ICE.IPC
                 };
                 var reply = AutoGatherStartList(JsonConvert.SerializeObject(request));
                 return Parse<StartListResult>(reply);
+            }
+            catch (Exception ex)
+            {
+                IceLogging.Warning($"AutoGather.StartList failed: {ex.Message}", "[GatherBuddy]");
+                return null;
+            }
+        }
+
+        public AutoGatherListsResult GetAutoGatherLists()
+        {
+            if (!HasAutomationIpc || AutoGatherGetLists == null) return null;
+            try { return Parse<AutoGatherListsResult>(AutoGatherGetLists()); }
+            catch (Exception ex)
+            {
+                IceLogging.Warning($"AutoGather.GetLists failed: {ex.Message}", "[GatherBuddy]");
+                return null;
+            }
+        }
+
+        public StartListResult StartLists(string name, IEnumerable<string> listKeys, bool reduceAfterEachNode, bool exclusive = true, bool countRetainers = false)
+        {
+            if (!HasAutomationIpc) return null;
+            try
+            {
+                var request = new { name, listKeys = listKeys.Distinct().ToList(), exclusive, countRetainers, reduceAfterEachNode };
+                return Parse<StartListResult>(AutoGatherStartList(JsonConvert.SerializeObject(request)));
             }
             catch (Exception ex)
             {
@@ -167,6 +194,28 @@ namespace ICE.IPC
             [JsonProperty("precog")] public int Precog { get; set; }
             [JsonProperty("items")] public List<TimedWindowItem> Items { get; set; } = [];
             [JsonProperty("rejected")] public List<RejectedItem> Rejected { get; set; } = [];
+        }
+
+        public sealed class AutoGatherListsResult
+        {
+            [JsonProperty("ok")] public bool Ok { get; set; }
+            [JsonProperty("lists")] public List<AutoGatherListInfo> Lists { get; set; } = [];
+        }
+
+        public sealed class AutoGatherListInfo
+        {
+            [JsonProperty("key")] public string Key { get; set; }
+            [JsonProperty("name")] public string Name { get; set; }
+            [JsonProperty("folderPath")] public string FolderPath { get; set; }
+            [JsonProperty("enabled")] public bool Enabled { get; set; }
+            [JsonProperty("items")] public List<AutoGatherListItem> Items { get; set; } = [];
+        }
+
+        public sealed class AutoGatherListItem
+        {
+            [JsonProperty("itemId")] public uint ItemId { get; set; }
+            [JsonProperty("name")] public string Name { get; set; }
+            [JsonProperty("quantity")] public uint Quantity { get; set; }
         }
 
         public sealed class TimedWindowItem

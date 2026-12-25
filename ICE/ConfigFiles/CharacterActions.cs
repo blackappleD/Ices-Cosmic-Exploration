@@ -60,22 +60,19 @@ public abstract class CharacterAction
     }
 }
 
-public sealed class GatherBuddyTimedItem
-{
-    public uint ItemId { get; set; }
-    public int Quantity { get; set; } = 1;
-}
-
 public sealed class GatherBuddyTimedAction : CharacterAction
 {
+    private static List<IPC.GatherBuddyIPC.AutoGatherListInfo> _cachedLists = [];
+
     public GatherBuddyTimedAction() => Enabled = false;
-    public List<GatherBuddyTimedItem> Items { get; set; } = [];
+    public List<string> ListKeys { get; set; } = [];
     public int LeadSeconds { get; set; } = 90;
     public int MaxWaitMinutes { get; set; } = 25;
+    public bool ReduceAfterEachNode { get; set; } = true;
     public override string Name => T("GatherBuddy Timed Gathering");
     public override (string Display, string InternalName)? RequiredPlugin => ("GatherBuddy Reborn", IPC.GatherBuddyIPC.Name);
-    public override string? HelpText => T("At a mission boundary, pauses ICE when a configured timed gathering window is active or near, lets GatherBuddy Reborn gather the configured quantities, then returns to the moon.");
-    public override CharacterAction Clone() => new GatherBuddyTimedAction { Enabled = Enabled, LeadSeconds = LeadSeconds, MaxWaitMinutes = MaxWaitMinutes, Items = Items.Select(i => new GatherBuddyTimedItem { ItemId = i.ItemId, Quantity = i.Quantity }).ToList() };
+    public override string? HelpText => T("At a mission boundary, pauses ICE when a selected GatherBuddy list has an active or upcoming timed item, runs the selected lists, then returns to the moon.");
+    public override CharacterAction Clone() => new GatherBuddyTimedAction { Enabled = Enabled, LeadSeconds = LeadSeconds, MaxWaitMinutes = MaxWaitMinutes, ReduceAfterEachNode = ReduceAfterEachNode, ListKeys = [.. ListKeys] };
 
     public override void DrawSettings()
     {
@@ -85,26 +82,41 @@ public sealed class GatherBuddyTimedAction : CharacterAction
         int wait = MaxWaitMinutes;
         ImGui.SetNextItemWidth(120);
         if (ImGui.InputInt(T("Maximum wait minutes"), ref wait)) { MaxWaitMinutes = Math.Clamp(wait, 1, 25); C.SaveDebounced(); }
-        ImGui.TextWrapped(T("GBR settings required: GoHomeWhenDone and GoHomeWhenIdle off, TeleportToNextNode on. Quantities count inventory only."));
+        bool reduce = ReduceAfterEachNode;
+        if (ImGui.Checkbox(T("Reduce collectables after each node"), ref reduce)) { ReduceAfterEachNode = reduce; C.Save(); }
+        ImGuiEx.HelpMarker(T("Temporarily asks GatherBuddy Reborn to reduce collectables after each gathering node during this ICE run."));
+        ImGui.TextWrapped(T("GBR settings required: GoHomeWhenDone and GoHomeWhenIdle off, TeleportToNextNode on."));
         if (!P.GatherBuddy.Installed) ImGui.TextColored(EColor.RedBright, T("GatherBuddy Reborn is not installed."));
-        for (int i = Items.Count - 1; i >= 0; i--)
+        if (EzThrottler.Throttle("ICE_GBR_ListRefresh", 10_000))
         {
-            var entry = Items[i];
-            string name = Svc.Data.GetExcelSheet<Lumina.Excel.Sheets.Item>().TryGetRow(entry.ItemId, out var row) ? row.Name.ToString() : $"Item {entry.ItemId}";
-            ImGui.PushID(i);
-            ImGui.TextUnformatted(name);
-            ImGui.SameLine(); ImGui.SetNextItemWidth(80);
-            int quantity = entry.Quantity;
-            if (ImGui.InputInt("##quantity", ref quantity)) { entry.Quantity = Math.Clamp(quantity, 1, 999); C.SaveDebounced(); }
-            ImGui.SameLine();
-            if (ImGui.SmallButton(T("Remove"))) { Items.RemoveAt(i); C.Save(); }
-            ImGui.PopID();
+            var result = P.GatherBuddy.GetAutoGatherLists();
+            if (result?.Ok == true) _cachedLists = result.Lists;
         }
-        int id = 0;
-        ImGui.SetNextItemWidth(130);
-        ImGui.InputInt(T("Item ID to add"), ref id);
-        ImGui.SameLine();
-        if (ImGui.Button(T("Add item")) && id > 0 && Items.All(x => x.ItemId != (uint)id)) { Items.Add(new() { ItemId = (uint)id }); C.Save(); }
+        if (ImGui.SmallButton(T("Refresh GatherBuddy lists")))
+        {
+            var result = P.GatherBuddy.GetAutoGatherLists();
+            if (result?.Ok == true) _cachedLists = result.Lists;
+        }
+        if (_cachedLists.Count == 0)
+            ImGui.TextDisabled(T("No GatherBuddy lists were found. Create lists in GatherBuddy Reborn and refresh."));
+        string preview = ListKeys.Count == 0 ? T("Select GatherBuddy lists") : T("{0} lists selected", ListKeys.Count);
+        if (ImGui.BeginCombo(T("GatherBuddy lists"), preview))
+        {
+            foreach (var list in _cachedLists)
+            {
+                ImGui.PushID(list.Key);
+                bool selected = ListKeys.Contains(list.Key);
+                string label = string.IsNullOrEmpty(list.FolderPath) ? list.Name : $"{list.FolderPath} / {list.Name}";
+                if (ImGui.Selectable($"{label} ({list.Items.Count})", selected, ImGuiSelectableFlags.DontClosePopups))
+                {
+                    if (selected) ListKeys.Remove(list.Key);
+                    else ListKeys.Add(list.Key);
+                    C.Save();
+                }
+                ImGui.PopID();
+            }
+            ImGui.EndCombo();
+        }
     }
 }
 

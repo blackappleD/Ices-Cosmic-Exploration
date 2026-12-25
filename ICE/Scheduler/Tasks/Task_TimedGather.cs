@@ -7,7 +7,7 @@ namespace ICE.Scheduler.Tasks;
 
 internal static class Task_TimedGather
 {
-    private static readonly List<(uint ItemId, int Quantity)> Targets = [];
+    private static readonly List<string> SelectedListKeys = [];
     private static uint _originMoon;
     private static string? _runId;
     private static long _deadline;
@@ -30,23 +30,29 @@ internal static class Task_TimedGather
             return false;
         uint territory = Svc.ClientState.TerritoryType;
         if (!CosmicMoonRegistry.ByTerritoryId.ContainsKey(territory)) return false;
-        if (!P.GatherBuddy.Installed || !P.GatherBuddy.HasAutomationIpc || config.Items.Count == 0) return false;
+        if (!P.GatherBuddy.Installed || !P.GatherBuddy.HasAutomationIpc || config.ListKeys.Count == 0) return false;
 
-        var candidates = config.Items.Where(i => i.ItemId != 0 && i.Quantity > 0)
-            .GroupBy(i => i.ItemId).Select(g => (ItemId: g.Key, Quantity: g.Max(i => i.Quantity)))
-            .Where(i => !PlayerHelper.GetItemCount(i.ItemId, out int count) || count < i.Quantity).ToList();
-        if (candidates.Count == 0) return false;
-        var windows = P.GatherBuddy.QueryWindows(candidates.Select(i => i.ItemId));
+        var lists = P.GatherBuddy.GetAutoGatherLists();
+        if (lists?.Ok != true) return false;
+        var selected = lists.Lists.Where(list => config.ListKeys.Contains(list.Key)).ToList();
+        var targets = new Dictionary<uint, uint>();
+        foreach (var item in selected.SelectMany(list => list.Items))
+        {
+            if (item.ItemId != 0 && (!targets.TryGetValue(item.ItemId, out var quantity) || item.Quantity > quantity))
+                targets[item.ItemId] = item.Quantity;
+        }
+        var itemIds = targets.Where(target => !PlayerHelper.GetItemCount(target.Key, out int count) || count < target.Value)
+            .Select(target => target.Key).ToList();
+        if (itemIds.Count == 0) return false;
+        var windows = P.GatherBuddy.QueryWindows(itemIds);
         if (windows == null) return false;
-        var ids = windows.Items.Where(w => w.State == "active" || w.State == "upcoming" && w.StartInSeconds <= Math.Max(config.LeadSeconds, windows.Precog))
-            .Select(w => w.ItemId).ToHashSet();
-        var triggered = candidates.Where(i => ids.Contains(i.ItemId)).ToList();
-        if (triggered.Count == 0) return false;
+        bool triggered = windows.Items.Any(w => w.State == "active" || w.State == "upcoming" && w.StartInSeconds <= Math.Max(config.LeadSeconds, windows.Precog));
+        if (!triggered) return false;
 
-        Targets.Clear();
-        Targets.AddRange(candidates);
+        SelectedListKeys.Clear();
+        SelectedListKeys.AddRange(selected.Select(list => list.Key));
         _originMoon = territory;
-        IceLogging.Info($"Timed gathering window detected. Starting GBR for {triggered.Count} configured item(s).", "[Timed Gather]");
+        IceLogging.Info($"Timed gathering window detected. Starting {SelectedListKeys.Count} selected GBR list(s).", "[Timed Gather]");
         if (EzThrottler.Throttle("TimedGather_GbrSettings", 30 * 60 * 1000))
             IceLogging.Warning("Check GatherBuddy Reborn settings: GoHomeWhenDone and GoHomeWhenIdle should be off, and TeleportToNextNode should be on.", "[Timed Gather]");
         return true;
@@ -84,7 +90,7 @@ internal static class Task_TimedGather
     {
         if (!_startNeeded) return true;
         _startNeeded = false;
-        var result = P.GatherBuddy.StartList("ICE Timed Gather", Targets, exclusive: true, countRetainers: false);
+        var result = P.GatherBuddy.StartLists("ICE Timed Gather", SelectedListKeys, Config?.ReduceAfterEachNode ?? true, exclusive: true, countRetainers: false);
         if (result == null || !result.Ok)
         {
             IceLogging.Warning("GatherBuddy Reborn did not accept the timed gathering list.", "[Timed Gather]");
@@ -154,7 +160,7 @@ internal static class Task_TimedGather
             P.GatherBuddy.SetAutoGatherEnabledSafe(false);
         }
         _active = false;
-        Targets.Clear();
+        SelectedListKeys.Clear();
         _runId = null;
     }
 }
