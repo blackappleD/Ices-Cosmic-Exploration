@@ -212,7 +212,7 @@ namespace ICE.Scheduler.Tasks
                     P.TaskManager.Enqueue(() => ReturnBackToJob(), "Returning back to the original job", Utils.TaskConfig);
 
                     // 交付后工具被收走，回到原职业后用 Gearsetter 重新穿戴推荐装备
-                    if (Char_Info.Relic_Stylist && P.Gearsetter.Installed)
+                    if (Mission_Settings.RelicRun == null && Char_Info.Relic_Stylist && P.Gearsetter.Installed)
                         Task_Gearsetter.Enqueue();
                 }
                 return true;

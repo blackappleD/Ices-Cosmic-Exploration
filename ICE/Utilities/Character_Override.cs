@@ -50,8 +50,8 @@ namespace ICE.Utilities
         public static Dictionary<uint, Vector3> CrafterLocations => C.CrafterLocations;
 
         // Relic
-        public static bool Relic_SwapJob => C.Relic_SwapJob;
-        public static uint Relic_BattleJob => C.Relic_BattleJob;
+        public static bool Relic_SwapJob => Mission_Settings.RelicRun != null || C.Relic_SwapJob;
+        public static uint Relic_BattleJob => Mission_Settings.RelicRun?.BattleJob ?? C.Relic_BattleJob;
         public static bool Relic_Stylist => C.Relic_Stylist;
     }
 }

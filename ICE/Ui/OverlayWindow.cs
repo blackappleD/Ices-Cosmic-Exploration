@@ -242,7 +242,7 @@ namespace ICE.Ui
             }
 #endif
         }
-        private static HashSet<uint> GetOverlayJobFilter()
+        private static HashSet<uint>? GetOverlayJobFilter()
         {
             if (C.Overlay_FilterByCurrentJob)
                 return new HashSet<uint> { (uint)Player.Job };
